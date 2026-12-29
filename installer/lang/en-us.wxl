@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="en-us" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="Language">1033</String>
+  <String Id="Description">Launcher for SA-MP and open.mp servers</String>
+  <String Id="OpenLauncher">Open the launcher</String>
+  <String Id="NewerInstalled">A newer version of the launcher is already installed.</String>
+  <String Id="NeedsWindows10">The launcher needs Windows 10 or later.</String>
+  <String Id="InstallDirDlgDescription">Choose where to install the launcher.</String>
+</WixLocalization>

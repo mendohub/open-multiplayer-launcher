@@ -1,0 +1,571 @@
+//! The tab of the mods: shows the catalog, and what the game of the active
+//! profile has of it.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use log::warn;
+use slint::{ComponentHandle, Image, Model, SharedString};
+
+use crate::catalog::{self, Mod};
+use crate::errors::*;
+use crate::files::ClientFiles;
+use crate::packages::{self, Installed, Package};
+use crate::samp::{self, VERSIONS};
+use crate::texts::Language;
+use crate::{
+    game, icons, with_ui, App, Dialog, MainWindow, ModRow, ModState, ModsStatus, Notice, Ui,
+    TAB_MODS,
+};
+
+/// The catalog is asked for again when it is older than this.
+const CATALOG_AGE: Duration = Duration::from_secs(10 * 60);
+/// While the window changes its size, the covers wait.
+const COVERS_DELAY: Duration = Duration::from_millis(200);
+/// Like the one of `ModCard`.
+const COVER_RADIUS: f32 = 5.0;
+
+#[derive(Default)]
+pub struct Mods {
+    catalog: Vec<Mod>,
+    loaded: Option<Instant>,
+    is_loading: bool,
+    game: Game,
+    /// By mod.
+    covers: HashMap<String, Image>,
+    /// In pixels of the screen.
+    cover_size: (u32, u32),
+    /// Only the last covers that were asked for are used.
+    covers_request: u32,
+    /// Automatic updates that were already tried, by their checksum.
+    tried: HashSet<String>,
+}
+
+/// What the game of a profile has.
+#[derive(Default, Clone)]
+struct Game {
+    dir: PathBuf,
+    exists: bool,
+    /// `None` when it is not known.
+    samp: Option<&'static str>,
+    installed: Vec<(Installed, bool)>,
+    /// Mods that something else installed.
+    detected: HashSet<String>,
+}
+
+impl Game {
+    fn look(dir: PathBuf, catalog: &[Mod]) -> Self {
+        let has_all = |found: &&Mod| {
+            let files = &found.info.detect;
+            !files.is_empty() && files.iter().all(|file| dir.join(file).exists())
+        };
+        let samp = match samp::installed(&dir) {
+            samp::Installed::Original(index) | samp::Installed::Modified(index) => {
+                Some(VERSIONS[index].name)
+            }
+            _ => None,
+        };
+        let exists = game::has_game(&dir);
+        Self {
+            exists,
+            samp,
+            installed: if exists { packages::installed(&dir) } else { Vec::new() },
+            detected: catalog.iter().filter(has_all).map(|found| found.id.clone()).collect(),
+            dir,
+        }
+    }
+
+    fn find(&self, id: &str) -> Option<&(Installed, bool)> {
+        self.installed.iter().find(|(installed, _)| installed.id == id)
+    }
+
+    /// Installed mods that need that one.
+    fn users_of(&self, id: &str) -> Vec<&str> {
+        let installed = self.installed.iter().map(|(installed, _)| installed);
+        let users = installed.filter(|other| other.requires.iter().any(|required| required == id));
+        users.map(|other| other.name.as_str()).collect()
+    }
+}
+
+impl Mods {
+    fn is_outdated(&self, found: &Mod) -> bool {
+        self.game
+            .find(&found.id)
+            .is_some_and(|(installed, _)| found.package.sha256() != Some(&installed.sha256))
+    }
+
+    fn name_of<'a>(&'a self, id: &'a str) -> &'a str {
+        self.catalog.iter().find(|found| found.id == id).map_or(id, |found| &found.info.name)
+    }
+
+    /// The ones of the catalog, and then the installed ones that left it.
+    fn rows(&self, language: Language) -> Vec<ModRow> {
+        let listed = self.catalog.iter().map(|found| {
+            let installed = self.game.find(&found.id);
+            let state = match installed {
+                Some((_, false)) => ModState::Damaged,
+                Some(_) if self.is_outdated(found) => ModState::Outdated,
+                Some(_) => ModState::Installed,
+                None if self.game.detected.contains(&found.id) => ModState::Detected,
+                None => ModState::Absent,
+            };
+            let requires: Vec<_> = found.info.requires.iter().map(|id| self.name_of(id)).collect();
+            ModRow {
+                id: found.id.as_str().into(),
+                name: found.info.name.as_str().into(),
+                version: found.version.as_str().into(),
+                installed_version: installed
+                    .map(|(installed, _)| installed.version.as_str().into())
+                    .unwrap_or_default(),
+                author: found.info.author.as_str().into(),
+                website: found.info.website.as_str().into(),
+                description: found.info.description(language).into(),
+                samp: found.info.samp.join(", ").into(),
+                incompatible: self.game.samp.is_some_and(|samp| !found.info.works_with(samp)),
+                requires: requires.join(", ").into(),
+                size: format_size(found.package.size, language).into(),
+                cover: self.covers.get(&found.id).cloned().unwrap_or_default(),
+                state,
+            }
+        });
+        let is_listed = |id: &str| self.catalog.iter().any(|found| found.id == id);
+        let others = self.game.installed.iter().filter(|(installed, _)| !is_listed(&installed.id));
+        let others = others.map(|(installed, _)| ModRow {
+            id: installed.id.as_str().into(),
+            name: installed.name.as_str().into(),
+            version: installed.version.as_str().into(),
+            installed_version: installed.version.as_str().into(),
+            state: ModState::Unlisted,
+            ..Default::default()
+        });
+        listed.chain(others).collect()
+    }
+}
+
+fn format_size(bytes: u64, language: Language) -> String {
+    let megabytes = bytes as f64 / (1024.0 * 1024.0);
+    if megabytes < 0.95 {
+        return format!("{} KB", bytes.div_ceil(1024));
+    }
+    let text = format!("{megabytes:.1} MB");
+    if language == Language::English {
+        text
+    } else {
+        text.replace('.', ",")
+    }
+}
+
+pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
+    let handler = ui.clone();
+    window.on_install_mod(move |id| handler.install_mod(&id));
+    let handler = ui.clone();
+    window.on_uninstall_mod(move |id| handler.uninstall_mod(&id));
+    let handler = ui.clone();
+    window.on_retry_mods(move || handler.load_catalog());
+    let handler = ui.clone();
+    window.on_restart_as_admin(move || handler.restart_as_admin());
+    let weak = window.as_weak();
+    window.on_show_mod(move |row| {
+        let Some(window) = weak.upgrade() else { return };
+        window.set_shown_mod(row);
+        window.set_dialog(Dialog::Mod);
+    });
+    let handler = ui.clone();
+    window.on_covers_resized(move |width, height| {
+        let Some(window) = handler.window.upgrade() else { return };
+        let scale = window.window().scale_factor();
+        let pixels = |size: f32| (size * scale).round().max(0.0) as u32;
+        let size = (pixels(width), pixels(height));
+        let previous = std::mem::replace(&mut handler.state.borrow_mut().mods.cover_size, size);
+        if previous != size {
+            handler.covers_timer.start(slint::TimerMode::SingleShot, COVERS_DELAY, || {
+                with_ui(|ui| ui.load_covers());
+            });
+        }
+    });
+}
+
+impl Ui {
+    fn change_mods_status(&self, change: impl FnOnce(&mut ModsStatus)) {
+        let Some(window) = self.window.upgrade() else { return };
+        let mut status = window.get_mods_status();
+        change(&mut status);
+        window.set_mods_status(status);
+    }
+
+    /// The tab was opened.
+    pub fn open_mods(&self) {
+        self.check_mods();
+        let is_recent = {
+            let mods = &self.state.borrow().mods;
+            mods.loaded.is_some_and(|loaded| loaded.elapsed() < CATALOG_AGE)
+        };
+        if is_recent {
+            self.load_covers();
+        } else {
+            self.load_catalog();
+        }
+    }
+
+    /// The covers are only in memory while they can be seen.
+    pub fn leave_mods(&self) {
+        {
+            let mods = &mut self.state.borrow_mut().mods;
+            mods.covers.clear();
+            mods.covers_request += 1;
+        }
+        self.refresh_mods();
+    }
+
+    /// When the launcher opens, only if there is something to update.
+    pub fn look_for_mod_updates(&self) {
+        let game_dir = PathBuf::from(&self.state.borrow().store.data.game_dir);
+        std::thread::spawn(move || {
+            if game::has_game(&game_dir) && !packages::installed(&game_dir).is_empty() {
+                with_ui(|ui| ui.load_catalog());
+            }
+        });
+    }
+
+    /// Something of the launcher is changing files of a game.
+    pub fn is_installing(&self) -> bool {
+        self.window.upgrade().is_some_and(|window| {
+            window.get_install_status().running
+                || window.get_components().running
+                || window.get_mods_status().busy
+        })
+    }
+
+    fn load_catalog(&self) {
+        let dir = {
+            let mut state = self.state.borrow_mut();
+            if state.mods.is_loading {
+                return;
+            }
+            state.mods.is_loading = true;
+            ClientFiles::new(&state.store.dir).mods()
+        };
+        self.change_mods_status(|status| status.load_failed = false);
+        self.refresh_mods();
+        std::thread::spawn(move || {
+            let result = catalog::load(&dir);
+            with_ui(move |ui| ui.catalog_loaded(result));
+        });
+    }
+
+    fn catalog_loaded(&self, result: Result<Vec<Mod>>) {
+        let is_visible = {
+            let mut state = self.state.borrow_mut();
+            let is_visible = state.tab == TAB_MODS;
+            let mods = &mut state.mods;
+            mods.is_loading = false;
+            match result {
+                Ok(catalog) => {
+                    mods.catalog = catalog;
+                    mods.loaded = Some(Instant::now());
+                }
+                Err(error) => {
+                    warn!("Could not load the mods: {error}");
+                    drop(state);
+                    self.change_mods_status(|status| status.load_failed = true);
+                    self.refresh_mods();
+                    return;
+                }
+            }
+            is_visible
+        };
+        self.refresh_mods();
+        self.check_mods();
+        if is_visible {
+            self.load_covers();
+        }
+    }
+
+    /// Looks at the game of the active profile, without blocking the window.
+    pub fn check_mods(&self) {
+        let state = self.state.borrow();
+        let dir = PathBuf::from(&state.store.data.game_dir);
+        let catalog = state.mods.catalog.clone();
+        std::thread::spawn(move || {
+            let game = Game::look(dir, &catalog);
+            with_ui(move |ui| {
+                {
+                    let mut state = ui.state.borrow_mut();
+                    // Another profile was chosen in the meantime.
+                    if game.dir != Path::new(&state.store.data.game_dir) {
+                        return;
+                    }
+                    state.mods.game = game;
+                }
+                ui.refresh_mods();
+                ui.update_mods_if_wanted();
+            });
+        });
+    }
+
+    pub fn refresh_mods(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let state = self.state.borrow();
+        let (data, mods) = (&state.store.data, &state.mods);
+        let language = Language::from_code(&data.language);
+        let rows = mods.rows(language);
+        // Changing them one by one keeps what each card was asking.
+        let is_same_list = rows.len() == self.mods.row_count()
+            && rows.iter().zip(self.mods.iter()).all(|(new, old)| new.id == old.id);
+        let is_shown = |row: &&ModRow| row.id == window.get_shown_mod().id;
+        if let Some(row) = rows.iter().find(is_shown) {
+            window.set_shown_mod(row.clone());
+        }
+        let updates = rows.iter().filter(|row| row.state == ModState::Outdated).count();
+        if is_same_list {
+            for (index, row) in rows.into_iter().enumerate() {
+                if self.mods.row_data(index).as_ref() != Some(&row) {
+                    self.mods.set_row_data(index, row);
+                }
+            }
+        } else {
+            self.mods.set_vec(rows);
+        }
+        let profile = data.active_profile().map(|index| data.profiles[index].name.as_str());
+        self.change_mods_status(|status| {
+            status.profile = profile.unwrap_or_default().into();
+            status.has_game = mods.game.exists;
+            status.samp = mods.game.samp.unwrap_or_default().into();
+            status.updates = updates as i32;
+            status.is_loading = mods.is_loading;
+        });
+    }
+
+    fn load_covers(&self) {
+        let (mods, request, (width, height), dir, scale) = {
+            let Some(window) = self.window.upgrade() else { return };
+            let mut state = self.state.borrow_mut();
+            let dir = ClientFiles::new(&state.store.dir).mods();
+            let mods = &mut state.mods;
+            mods.covers_request += 1;
+            if mods.cover_size.0 == 0 || mods.cover_size.1 == 0 {
+                return;
+            }
+            let scale = window.window().scale_factor();
+            (mods.catalog.clone(), mods.covers_request, mods.cover_size, dir, scale)
+        };
+        std::thread::spawn(move || {
+            for found in mods {
+                let file = match found.cover(&dir) {
+                    Ok(Some(file)) => file,
+                    Ok(None) => continue,
+                    Err(error) => {
+                        warn!("There is no cover of {}: {error}", found.id);
+                        continue;
+                    }
+                };
+                let pixels = icons::cover(&file, width, height, COVER_RADIUS * scale);
+                let Some(pixels) = pixels else {
+                    warn!("The cover of {} cannot be read", found.id);
+                    continue;
+                };
+                with_ui(move |ui| {
+                    {
+                        let mods = &mut ui.state.borrow_mut().mods;
+                        if mods.covers_request != request {
+                            return;
+                        }
+                        mods.covers.insert(found.id, Image::from_rgba8_premultiplied(pixels));
+                    }
+                    ui.refresh_mods();
+                });
+            }
+        });
+    }
+
+    /// Tells the user why nothing can be changed now.
+    fn mods_blocked(&self) -> bool {
+        if self.is_installing() {
+            self.show_toast(Notice::Warning, |texts| texts.error_installing);
+            return true;
+        }
+        let state = self.state.borrow();
+        // The profile has just changed, and its game is still being looked at.
+        if state.mods.game.dir != Path::new(&state.store.data.game_dir) {
+            return true;
+        }
+        drop(state);
+        self.blocked_by_game()
+    }
+
+    /// Installs, repairs or updates it, along with what it needs.
+    fn install_mod(&self, id: &str) {
+        if self.mods_blocked() {
+            return;
+        }
+        let wanted = {
+            let mods = &self.state.borrow().mods;
+            let installed =
+                mods.game.installed.iter().map(|(installed, _)| installed.id.as_str()).collect();
+            let wanted = catalog::with_requirements(&mods.catalog, &installed, id);
+            wanted.map(|wanted| wanted.into_iter().cloned().collect::<Vec<_>>())
+        };
+        match wanted {
+            Ok(wanted) => self.put_mods(id, wanted, false),
+            Err(missing) => {
+                warn!("{id} needs {missing}, which is not in the catalog");
+                self.show_mods_error(false, |texts| {
+                    slint::format!("{} {missing}", texts.error_mod_requires)
+                });
+            }
+        }
+    }
+
+    fn update_mods_if_wanted(&self) {
+        let wanted: Vec<_> = {
+            let mut state = self.state.borrow_mut();
+            if !state.store.data.auto_update_mods {
+                return;
+            }
+            let mods = &mut state.mods;
+            let outdated = mods.catalog.iter().filter(|found| {
+                let is_known = found.info.requires.iter().all(|id| mods.game.find(id).is_some());
+                let sha256 = found.package.sha256().unwrap_or_default();
+                mods.is_outdated(found) && is_known && !mods.tried.contains(sha256)
+            });
+            outdated.cloned().collect()
+        };
+        // Without telling anything: the user did not ask for it now.
+        if wanted.is_empty()
+            || self.is_installing()
+            || self.is_launching()
+            || self.watch_open_game()
+        {
+            return;
+        }
+        let checksums = wanted.iter().filter_map(|found| found.package.sha256());
+        let checksums: Vec<_> = checksums.map(str::to_string).collect();
+        self.state.borrow_mut().mods.tried.extend(checksums);
+        self.put_mods("", wanted, true);
+    }
+
+    /// `id` is the one that shows the progress.
+    fn put_mods(&self, id: &str, wanted: Vec<Mod>, is_automatic: bool) {
+        let (dir, game_dir) = {
+            let state = self.state.borrow();
+            (ClientFiles::new(&state.store.dir).mods(), state.mods.game.dir.clone())
+        };
+        self.start_mods(id);
+        std::thread::spawn(move || {
+            let count = wanted.len() as f32;
+            let result = wanted.iter().enumerate().try_for_each(|(index, found)| {
+                let progress = |done: f32| {
+                    let total = (index as f32 + done) / count;
+                    with_ui(move |ui| ui.change_mods_status(|status| status.progress = total));
+                };
+                put(found, &dir, &game_dir, &progress)
+            });
+            let names: Vec<_> = wanted.iter().map(|found| found.info.name.as_str()).collect();
+            let names = names.join(", ");
+            with_ui(move |ui| {
+                ui.mods_finished(result, |ui| {
+                    ui.show_toast(Notice::Done, |texts| {
+                        let done =
+                            if is_automatic { texts.done_mods_updated } else { texts.done_mod };
+                        slint::format!("{done} {names}")
+                    });
+                })
+            });
+        });
+    }
+
+    fn uninstall_mod(&self, id: &str) {
+        if self.mods_blocked() {
+            return;
+        }
+        let (game_dir, users) = {
+            let game = &self.state.borrow().mods.game;
+            (game.dir.clone(), game.users_of(id).join(", "))
+        };
+        if !users.is_empty() {
+            return self.show_toast(Notice::Warning, |texts| {
+                slint::format!("{} {users}", texts.error_mod_needed)
+            });
+        }
+        self.start_mods(id);
+        let id = id.to_string();
+        std::thread::spawn(move || {
+            let result = packages::uninstall(&game_dir, &id);
+            with_ui(move |ui| {
+                ui.mods_finished(result, |ui| {
+                    ui.show_toast(Notice::Removed, |texts| texts.done_mod_removed);
+                })
+            });
+        });
+    }
+
+    fn start_mods(&self, id: &str) {
+        self.change_mods_status(|status| {
+            status.busy = true;
+            status.current = id.into();
+            status.progress = -1.0;
+            status.error = SharedString::new();
+            status.needs_admin = false;
+        });
+    }
+
+    fn mods_finished(&self, result: Result<()>, done: impl FnOnce(&Ui)) {
+        self.change_mods_status(|status| {
+            status.busy = false;
+            status.current = SharedString::new();
+            status.progress = -1.0;
+        });
+        self.check_mods();
+        let Err(error) = result else { return done(self) };
+        warn!("The mods could not be changed: {error}");
+        let needs_admin = matches!(error, LauncherError::AccessDenied(_));
+        self.show_mods_error(needs_admin, |texts| match error {
+            LauncherError::AccessDenied(_) => texts.error_install_admin,
+            LauncherError::InUse(_) => texts.error_mod_in_use,
+            LauncherError::Network(_) => texts.error_mod_download,
+            LauncherError::NotFound(_) => texts.error_no_game,
+            _ => texts.error_mod,
+        });
+    }
+
+    fn show_mods_error(&self, needs_admin: bool, error: impl FnOnce(crate::Texts) -> SharedString) {
+        let Some(window) = self.window.upgrade() else { return };
+        let error = error(window.global::<App>().get_texts());
+        self.change_mods_status(|status| {
+            status.error = error;
+            status.needs_admin = needs_admin;
+        });
+    }
+}
+
+fn put(found: &Mod, dir: &Path, game_dir: &Path, progress: &dyn Fn(f32)) -> Result<()> {
+    let file = found.download(dir, progress)?;
+    progress(1.0);
+    let package = Package {
+        id: &found.id,
+        name: &found.info.name,
+        version: &found.version,
+        sha256: found.package.sha256().unwrap_or_default(),
+        requires: &found.info.requires,
+        keep: &found.info.keep,
+        file: &file,
+    };
+    let result = packages::install(game_dir, &package);
+    let _ = std::fs::remove_file(file);
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_are_readable() {
+        assert_eq!(format_size(1, Language::Spanish), "1 KB");
+        assert_eq!(format_size(300 * 1024, Language::Spanish), "300 KB");
+        assert_eq!(format_size(1_625_293, Language::Spanish), "1,6 MB");
+        assert_eq!(format_size(1_625_293, Language::English), "1.6 MB");
+    }
+}

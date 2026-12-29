@@ -1,0 +1,4 @@
+# Link the Visual C++ runtime statically: the launcher must be a single portable
+# .exe that runs on a clean Windows.
+[target.'cfg(target_env = "msvc")']
+rustflags = ["-C", "target-feature=+crt-static"]

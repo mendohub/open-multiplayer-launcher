@@ -1,0 +1,1097 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { App, CheckBox, Choice, ErrorBox, Fact, Field, Icon, InstallButton, Join, JoinAction, Label, Modal, NicknameField, PopupList, TextButton, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+
+component FieldTitle inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> text;
+
+    height: 20px;
+    spacing: 7px;
+
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            source: root.icon;
+            size: 14px;
+            color: Theme.placeholder;
+        }
+    }
+
+    Label {
+        horizontal-stretch: 1;
+        text: root.text;
+        font-weight: 600;
+    }
+}
+
+export component JoinWindow inherits Rectangle {
+    in property <Join> join;
+    in property <string> default-nickname;
+    in-out property <string> nickname <=> nickname-field.text;
+    in-out property <string> password;
+    callback close;
+    callback connect;
+    callback browse;
+    callback run-as-admin;
+    callback nickname-edited(string);
+
+    background: #00000080;
+
+    // Nothing behind the window can be used, and a click there closes it.
+    TouchArea {
+        clicked => { root.close(); }
+        scroll-event(event) => { accept }
+    }
+
+    keys := FocusScope {
+        // Or the first click outside, after writing in a field, would not close it.
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.connect();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            // It grows with the longest text. Longer ones use more lines.
+            width: clamp(content.preferred-width, 420px, 520px);
+            height: content.preferred-height;
+            border-radius: 6px;
+            background: Theme.background;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: 15px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    // Room for the button to close.
+                    padding-right: 30px;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.item;
+                            Image {
+                                width: 28px;
+                                height: 28px;
+                                source: root.join.omp ? App.omp-source : App.samp-source;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 3px;
+
+                        Label {
+                            text: root.join.hostname;
+                            font-size: 16px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+
+                            Label {
+                                text: root.join.address;
+                                font-size: 13px;
+                                color: Theme.placeholder;
+                            }
+
+                            if root.join.locked: VerticalLayout {
+                                alignment: center;
+                                Icon {
+                                    source: @image-url("icons/locked.svg");
+                                    size: 12px;
+                                    color: Theme.placeholder;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { height: 2px; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Fact {
+                        width: 118px;
+                        icon: @image-url("icons/players.svg");
+                        name: App.texts.players;
+                        value: root.join.players;
+                    }
+
+                    Fact {
+                        horizontal-stretch: 1;
+                        min-width: 0;
+                        icon: @image-url("icons/mode.svg");
+                        name: App.texts.mode;
+                        value: root.join.mode;
+                    }
+
+                    Fact {
+                        width: 88px;
+                        icon: @image-url("icons/ping.svg");
+                        name: App.texts.ping;
+                        value: root.join.signal > 0 ? root.join.ping + " ms" : "-";
+                        value-color: Theme.signal-color(root.join.signal);
+                    }
+                }
+
+                if root.join.profile != "": Rectangle {
+                    height: 36px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.item;
+
+                    HorizontalLayout {
+                        padding-left: 11px;
+                        padding-right: 11px;
+                        spacing: 12px;
+
+                        Title {
+                            icon: @image-url("icons/profiles.svg");
+                            text: App.texts.profile;
+                        }
+
+                        Label {
+                            horizontal-stretch: 1;
+                            min-width: 0;
+                            text: root.join.profile;
+                            font-weight: 600;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+
+                Rectangle { height: 2px; }
+
+                if root.join.locked: FieldTitle {
+                    icon: @image-url("icons/locked.svg");
+                    text: App.texts.password;
+                }
+
+                if root.join.locked: Field {
+                    height: 36px;
+                    inset: 10px;
+                    input-type: InputType.password;
+                    placeholder: App.texts.password-placeholder;
+                    text <=> root.password;
+                    accepted => { root.connect(); }
+                }
+
+                FieldTitle {
+                    icon: @image-url("icons/nickname.svg");
+                    text: App.texts.nickname;
+                }
+
+                nickname-field := NicknameField {
+                    height: 36px;
+                    inset: 10px;
+                    placeholder: root.default-nickname != "" ? root.default-nickname : App.texts.nickname + "...";
+                    edited(text) => { root.nickname-edited(text); }
+                    accepted => { root.connect(); }
+                }
+
+                if root.join.error != "": ErrorBox { text: root.join.error; }
+
+                if root.join.action == JoinAction.browse: TextButton {
+                    text: App.texts.browse;
+                    clicked => { root.browse(); }
+                }
+
+                if root.join.action == JoinAction.admin: TextButton {
+                    text: App.texts.run-as-admin;
+                    clicked => { root.run-as-admin(); }
+                }
+
+                Rectangle { height: 2px; }
+
+                Rectangle {
+                    height: 38px;
+
+                    TextButton {
+                        width: 100%;
+                        height: 100%;
+                        main: true;
+                        icon: root.join.launching ? @image-url("") : @image-url("icons/play.svg");
+                        enabled: !root.join.launching;
+                        text: !root.join.launching ? App.texts.connect
+                            : root.join.progress < 0 ? App.texts.starting
+                            : App.texts.downloading + " " + round(root.join.progress * 100) + " %";
+                        clicked => { root.connect(); }
+                    }
+
+                    Rectangle {
+                        visible: root.join.launching && root.join.progress >= 0;
+                        x: 0;
+                        y: parent.height - self.height;
+                        width: parent.width * clamp(root.join.progress, 0, 1);
+                        height: 3px;
+                        background: Theme.play;
+                    }
+                }
+            }
+
+            WindowButton {
+                x: parent.width - self.width - 11px;
+                y: 13px;
+                icon: @image-url("icons/window_close.svg");
+                clicked => { root.close(); }
+            }
+        }
+    }
+
+    init => { keys.focus(); }
+
+    private property <int> fields-left: App.fields-left;
+    changed fields-left => { keys.focus(); }
+}
+
+export component FilterWindow inherits Rectangle {
+    in property <bool> only-omp;
+    in property <bool> only-samp;
+    in property <bool> only-with-players;
+    in property <bool> only-unlocked;
+    in property <[Choice]> languages;
+    callback close;
+    callback toggled(int);
+    callback language-toggled(int);
+    callback clear;
+
+    TouchArea {
+        clicked => { root.close(); }
+        scroll-event(event) => { accept }
+    }
+
+    keys := FocusScope {
+        // Or the first click outside, after writing in a field, would not close it.
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            x: 13px;
+            y: 145px;
+            width: clamp(content.preferred-width, 260px, 480px);
+            height: content.preferred-height;
+            border-radius: 6px;
+            background: Theme.background;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: 13px;
+
+                Label {
+                    height: 25px;
+                    text: App.texts.filters + ":";
+                    font-weight: 600;
+                }
+
+                CheckBox {
+                    text: App.texts.only-omp;
+                    checked: root.only-omp;
+                    clicked => { root.toggled(0); }
+                }
+                CheckBox {
+                    text: App.texts.only-samp;
+                    checked: root.only-samp;
+                    clicked => { root.toggled(1); }
+                }
+                CheckBox {
+                    text: App.texts.only-with-players;
+                    checked: root.only-with-players;
+                    clicked => { root.toggled(2); }
+                }
+                CheckBox {
+                    text: App.texts.only-unlocked;
+                    checked: root.only-unlocked;
+                    clicked => { root.toggled(3); }
+                }
+
+                Rectangle { height: 6px; }
+
+                Label {
+                    height: 28px;
+                    text: App.texts.languages + ":";
+                    font-weight: 600;
+                }
+
+                Rectangle {
+                    height: 192px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.item;
+
+                    list := ListView {
+                        x: 10px;
+                        y: 8px;
+                        width: parent.width - 20px;
+                        height: parent.height - 16px;
+                        vertical-scrollbar-policy: always-off;
+                        horizontal-scrollbar-policy: always-off;
+
+                        for language[i] in root.languages: CheckBox {
+                            text: language.name;
+                            checked: language.selected;
+                            clicked => { root.language-toggled(i); }
+                        }
+                    }
+
+                    ThinScrollBar {
+                        x: parent.width - 7px;
+                        y: 6px;
+                        height: parent.height - 12px;
+                        content: list.content-height;
+                        offset <=> list.content-y;
+                    }
+                }
+
+                Rectangle { height: 10px; }
+
+                TextButton {
+                    text: App.texts.clear-filters;
+                    clicked => { root.clear(); }
+                }
+            }
+        }
+    }
+
+    init => { keys.focus(); }
+
+    private property <int> fields-left: App.fields-left;
+    changed fields-left => { keys.focus(); }
+}
+
+export component AddWindow inherits Modal {
+    in-out property <string> address;
+    in property <string> error;
+    callback add;
+
+    title: App.texts.add-server;
+    takes-focus: false;
+    accepted => { root.add(); }
+
+    Label {
+        text: App.texts.add-server-description;
+        wrap: word-wrap;
+    }
+
+    address-field := Field {
+        height: 33px;
+        inset: 8px;
+        placeholder: App.texts.address-placeholder;
+        text <=> root.address;
+        accepted => { root.add(); }
+    }
+
+    if root.error != "": Label {
+        text: root.error;
+        color: #ff7a70;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    TextButton {
+        text: App.texts.add;
+        clicked => { root.add(); }
+    }
+
+    init => { address-field.focus-input(); }
+}
+
+// Opened by a samp:// or omp:// link.
+export component LinkWindow inherits Modal {
+    in property <string> address;
+    callback add;
+    callback play;
+
+    title: App.texts.link-title;
+    accepted => { root.play(); }
+
+    Rectangle {
+        height: 38px;
+        min-width: 0;
+        preferred-width: address-label.preferred-width + 16px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.input;
+        address-label := Label {
+            width: parent.width - 16px;
+            text: root.address;
+            horizontal-alignment: center;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        TextButton {
+            horizontal-stretch: 1;
+            preferred-width: 140px;
+            text: App.texts.add;
+            clicked => { root.add(); }
+        }
+        TextButton {
+            horizontal-stretch: 1;
+            preferred-width: 140px;
+            text: App.texts.play;
+            clicked => { root.play(); }
+        }
+    }
+}
+
+component SettingsTab inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+
+    private property <color> tone: root.selected ? Theme.accent : Theme.text;
+
+    height: 36px;
+    border-radius: Theme.radius;
+    background: root.selected ? Theme.accent.with-alpha(0.12) : touch.has-hover ? Theme.item : transparent;
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 10px;
+        opacity: root.selected ? 1 : 0.6;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                size: 16px;
+                color: root.tone;
+            }
+        }
+
+        Label {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: root.tone;
+            font-weight: 600;
+        }
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Card inherits Rectangle {
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+        @children
+    }
+}
+
+// What a setting is, and what it is for. A control can follow it.
+component SettingTitle inherits HorizontalLayout {
+    in property <image> icon;
+    in property <length> icon-size: 18px;
+    in property <string> name;
+    in property <string> hint;
+
+    spacing: 12px;
+
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            Icon {
+                source: root.icon;
+                size: root.icon-size;
+                color: Theme.icon;
+            }
+        }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+
+        Label {
+            min-width: 0;
+            text: root.name;
+            font-weight: 600;
+        }
+
+        Label {
+            min-width: 0;
+            text: root.hint;
+            color: Theme.placeholder;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+component Switch inherits Rectangle {
+    in property <bool> checked;
+    callback clicked;
+
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : touch.has-hover ? Theme.placeholder : #5C596B;
+    background: root.checked ? Theme.accent : Theme.input;
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 4px : 4px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.checked ? Theme.text : Theme.placeholder;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component LinkButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+
+    height: 33px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: touch.has-hover ? Theme.button-hover : Theme.button;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: @image-url("icons/code.svg");
+                size: 18px;
+                color: Theme.text;
+            }
+        }
+
+        Label {
+            text: root.text;
+            font-size: 13px;
+            font-weight: 600;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component CreditText inherits Label {
+    color: Theme.placeholder;
+    font-size: 13px;
+}
+
+component CreditLink inherits Label {
+    in property <color> brand;
+    callback clicked;
+
+    color: touch.has-hover ? root.brand : Theme.text;
+    font-size: 13px;
+    font-weight: 600;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Heart inherits VerticalLayout {
+    alignment: center;
+    Icon {
+        source: @image-url("icons/heart.svg");
+        size: 14px;
+        color: #eb4034;
+    }
+}
+
+export component SettingsWindow inherits Modal {
+    in-out property <string> custom-exe;
+    in-out property <string> model-cache;
+    in property <bool> links-enabled;
+    in property <bool> skip-loading;
+    in property <bool> auto-update;
+    in property <bool> auto-mods;
+    in property <int> language;
+    in property <string> error;
+    callback language-selected(int);
+    callback custom-exe-edited(string);
+    callback custom-exe-finished;
+    callback model-cache-finished;
+    callback browse-model-cache;
+    callback export-favorites;
+    callback import-favorites;
+    callback toggle-links;
+    callback toggle-skip-loading;
+    callback toggle-auto-update;
+    callback toggle-auto-mods;
+
+    private property <int> tab;
+
+    box-width: 860px;
+    title: App.texts.settings;
+
+    HorizontalLayout {
+        // The same height in every section, with room for an error.
+        min-height: 420px;
+        padding-top: 4px;
+        spacing: 15px;
+
+        VerticalLayout {
+            width: 150px;
+            alignment: start;
+            spacing: 4px;
+
+            SettingsTab {
+                icon: @image-url("icons/settings.svg");
+                text: App.texts.tab-advanced;
+                selected: root.tab == 0;
+                clicked => { root.tab = 0; }
+            }
+
+            SettingsTab {
+                icon: @image-url("icons/features.svg");
+                text: App.texts.tab-features;
+                selected: root.tab == 1;
+                clicked => { root.tab = 1; }
+            }
+
+            SettingsTab {
+                icon: @image-url("icons/language.svg");
+                text: App.texts.languages;
+                selected: root.tab == 2;
+                clicked => { root.tab = 2; }
+            }
+
+            SettingsTab {
+                icon: @image-url("icons/info.svg");
+                text: App.texts.tab-about;
+                selected: root.tab == 3;
+                clicked => { root.tab = 3; }
+            }
+        }
+
+        Rectangle {
+            width: 1px;
+            background: Theme.border;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 8px;
+
+            if root.tab == 0: VerticalLayout {
+                spacing: 8px;
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/exe.svg");
+                        name: App.texts.custom-exe;
+                        hint: App.texts.custom-exe-hint;
+                    }
+
+                    Field {
+                        height: 33px;
+                        inset: 8px;
+                        placeholder: "gta_sa.exe";
+                        text <=> root.custom-exe;
+                        edited(text) => { root.custom-exe-edited(text); }
+                        accepted => { root.custom-exe-finished(); }
+                        left => { root.custom-exe-finished(); }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/folder.svg");
+                        name: App.texts.model-cache;
+                        hint: App.texts.model-cache-hint;
+                    }
+
+                    HorizontalLayout {
+                        height: 33px;
+                        spacing: 8px;
+
+                        Field {
+                            horizontal-stretch: 1;
+                            inset: 8px;
+                            text <=> root.model-cache;
+                            accepted => { root.model-cache-finished(); }
+                            left => { root.model-cache-finished(); }
+                        }
+
+                        TextButton {
+                            width: max(105px, self.preferred-width);
+                            text: App.texts.browse;
+                            clicked => { root.browse-model-cache(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/link.svg");
+                        // It has empty space around.
+                        icon-size: 24px;
+                        name: App.texts.links;
+                        hint: App.texts.open-links;
+
+                        Switch {
+                            checked: root.links-enabled;
+                            clicked => { root.toggle-links(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/fav_tab.svg");
+                        name: App.texts.favorite-list;
+                        hint: App.texts.favorite-list-hint;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            TextButton {
+                                width: self.preferred-width;
+                                icon: @image-url("icons/import.svg");
+                                text: App.texts.import-favorites;
+                                clicked => { root.import-favorites(); }
+                            }
+
+                            TextButton {
+                                width: self.preferred-width;
+                                icon: @image-url("icons/export.svg");
+                                text: App.texts.export-favorites;
+                                clicked => { root.export-favorites(); }
+                            }
+                        }
+                    }
+                }
+
+                if root.error != "": ErrorBox { text: root.error; }
+            }
+
+            if root.tab == 1: VerticalLayout {
+                spacing: 8px;
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/skip.svg");
+                        name: App.texts.skip-loading;
+                        hint: App.texts.skip-loading-hint;
+
+                        Switch {
+                            checked: root.skip-loading;
+                            clicked => { root.toggle-skip-loading(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/update.svg");
+                        name: App.texts.auto-update;
+                        hint: App.texts.auto-update-hint;
+
+                        Switch {
+                            checked: root.auto-update;
+                            clicked => { root.toggle-auto-update(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/mods.svg");
+                        name: App.texts.auto-mods;
+                        hint: App.texts.auto-mods-hint;
+
+                        Switch {
+                            checked: root.auto-mods;
+                            clicked => { root.toggle-auto-mods(); }
+                        }
+                    }
+                }
+            }
+
+            if root.tab == 2: VerticalLayout {
+                spacing: 8px;
+
+                for language[i] in [
+                    { code: "EN", name: "English" },
+                    { code: "ES", name: "Español" },
+                    { code: "PT", name: "Português" },
+                ]: Rectangle {
+                    height: 52px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.language == i ? Theme.accent : Theme.border;
+                    background: language-touch.has-hover ? Theme.row : Theme.item;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 16px;
+                        spacing: 12px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 34px;
+                                height: 28px;
+                                border-radius: Theme.radius;
+                                background: root.language == i ? Theme.accent : Theme.button;
+                                Label {
+                                    text: language.code;
+                                    font-size: 12.5px;
+                                    font-weight: 600;
+                                }
+                            }
+                        }
+
+                        Label {
+                            horizontal-stretch: 1;
+                            text: language.name;
+                            font-weight: 600;
+                        }
+
+                        if root.language == i: VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                source: @image-url("icons/check.svg");
+                                size: 16px;
+                                color: Theme.accent;
+                            }
+                        }
+                    }
+
+                    language-touch := TouchArea { clicked => { root.language-selected(i); } }
+                }
+            }
+
+            if root.tab == 3: VerticalLayout {
+                spacing: 8px;
+
+                Card {
+                    HorizontalLayout {
+                        spacing: 14px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                width: 44px;
+                                height: 44px;
+                                source: App.logo-large;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 3px;
+
+                            Label {
+                                text: "Open Multiplayer Launcher";
+                                font-size: 16px;
+                                font-weight: 600;
+                            }
+
+                            Label {
+                                text: App.version;
+                                color: Theme.placeholder;
+                                font-size: 13px;
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: App.texts.about;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        height: 20px;
+                        alignment: start;
+                        spacing: 5px;
+                        CreditText { text: App.texts.made-with; }
+                        Heart { }
+                        CreditText { text: App.texts.made-by; }
+                        CreditLink {
+                            text: "open.mp";
+                            brand: #897AF1;
+                            clicked => { Platform.open-url("https://open.mp"); }
+                        }
+                        CreditText { text: App.texts.modified-with; }
+                        Heart { }
+                        CreditText { text: App.texts.made-by; }
+                        CreditLink {
+                            text: "mendo4fun";
+                            // Of YouTube.
+                            brand: #FF0000;
+                            clicked => { Platform.open-url("https://www.youtube.com/@mendoexpress"); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkButton {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        text: App.texts.source-original;
+                        clicked => { Platform.open-url("https://github.com/openmultiplayer/launcher"); }
+                    }
+                    LinkButton {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        text: App.texts.source-modified;
+                        clicked => { Platform.open-url("https://github.com/mendohub/open-multiplayer-launcher"); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A new version of the launcher, which is only installed if the user wants.
+export component UpdateWindow inherits Modal {
+    in property <Update> status;
+    callback install;
+    callback run-as-admin;
+
+    box-width: 520px;
+    box-max-width: 520px;
+    title: App.texts.new-version + " " + root.status.version;
+    accepted => { root.install(); }
+
+    Label {
+        min-width: 0;
+        text: App.texts.new-version-hint;
+        color: Theme.placeholder;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    if root.status.notes != "": Rectangle {
+        height: min(notes.preferred-height, 220px) + 24px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.item;
+
+        view := ScrollView {
+            x: 13px;
+            y: 12px;
+            width: parent.width - 19px;
+            height: parent.height - 24px;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.width;
+            content-height: notes.preferred-height;
+
+            notes := Label {
+                x: 0;
+                y: 0;
+                width: view.width - 14px;
+                text: root.status.notes;
+                font-size: 13.5px;
+                wrap: word-wrap;
+                vertical-alignment: top;
+            }
+        }
+
+        ThinScrollBar {
+            x: parent.width - self.width - 6px;
+            y: view.y;
+            height: view.height;
+            content: view.content-height;
+            offset <=> view.content-y;
+        }
+    }
+
+    if root.status.error != "": ErrorBox { text: root.status.error; }
+
+    if root.status.needs-admin: TextButton {
+        text: App.texts.run-as-admin;
+        clicked => { root.run-as-admin(); }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        TextButton {
+            horizontal-stretch: 1;
+            height: 38px;
+            preferred-width: 0;
+            text: App.texts.not-now;
+            clicked => { root.close(); }
+        }
+
+        InstallButton {
+            horizontal-stretch: 1;
+            height: 38px;
+            preferred-width: 0;
+            main: true;
+            enabled: true;
+            running: root.status.running;
+            progress: root.status.progress;
+            text: App.texts.update;
+            clicked => { root.install(); }
+        }
+    }
+}

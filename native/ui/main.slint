@@ -1,0 +1,1566 @@
+import { ListView } from "std-widgets.slint";
+import "fonts/Montserrat-Regular.ttf";
+import "fonts/Montserrat-SemiBold.ttf";
+import { App, Choice, Column, ComponentRow, Components, Connection, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, Selected, ServerRow, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { AddWindow, FilterWindow, JoinWindow, LinkWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
+import { ModsView, ModWindow } from "mods.slint";
+import { ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
+
+export { App, Choice, Column, ComponentRow, Components, Connection, Entry, Install, Join, JoinAction, ModRow, ModsStatus, ModState, ProfileRow, Selected, ServerRow, Texts, Update }
+
+export enum Notice { done, removed, warning }
+
+export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, update }
+
+component SortHeader inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <Column> column;
+    in property <Column> sorted-column;
+    // 0: none, 1: descending, 2: ascending
+    in property <int> direction;
+    in property <LayoutAlignment> align: center;
+    callback clicked;
+
+    private property <bool> sorting: root.direction != 0 && root.sorted-column == root.column;
+    private property <color> tone: root.sorting ? Theme.accent : Theme.text-dim;
+
+    HorizontalLayout {
+        alignment: root.align;
+        spacing: 4px;
+
+        Title {
+            icon: root.icon;
+            text: root.label;
+            color: root.tone;
+        }
+
+        if root.sorting: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.direction == 1 ? @image-url("icons/down.svg") : @image-url("icons/up.svg");
+                size: 10px;
+                color: root.tone;
+            }
+        }
+    }
+
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component Row inherits Rectangle {
+    in property <ServerRow> server;
+    in property <bool> selected;
+    callback clicked;
+    callback double-clicked;
+    // Position in the window.
+    callback menu(length, length);
+
+    property <bool> offline: server.signal == 0;
+    property <float> content-opacity: !root.offline ? 1 : root.selected ? 0.55 : 0.3;
+
+    height: Theme.row-height;
+
+    // Behind the whole row, the bars too. Like the search field.
+    if root.selected: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width - 4px;
+        height: Theme.box;
+        border-radius: Theme.radius;
+        background: Theme.input;
+    }
+
+    SignalBars {
+        x: 0;
+        y: 0;
+        background: root.selected ? transparent : Theme.row.with-alpha(0.5);
+        signal: server.signal;
+    }
+
+    Rectangle {
+        x: Theme.box + 9px;
+        y: 0;
+        width: root.width - self.x - 4px;
+        height: Theme.box;
+        border-radius: Theme.radius;
+        background: root.selected ? transparent : touch.has-hover ? Theme.row : Theme.row.with-alpha(root.offline ? 0.2 : 0.5);
+
+        Image {
+            x: 7px;
+            width: 20px;
+            height: 20px;
+            source: server.omp ? App.omp-icon : App.samp-icon;
+            opacity: root.content-opacity;
+        }
+
+        HorizontalLayout {
+            padding-left: 33px;
+            opacity: root.content-opacity;
+
+            Label {
+                min-width: 0;
+                text: server.hostname;
+            }
+
+            if server.locked: VerticalLayout {
+                padding-left: 7px;
+                alignment: center;
+                Icon {
+                    source: @image-url("icons/locked.svg");
+                    size: 12px;
+                    color: Theme.placeholder;
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            HorizontalLayout {
+                width: Theme.players-width;
+                alignment: center;
+
+                Label {
+                    text: server.players;
+                    overflow: clip;
+                }
+
+                Label {
+                    text: "/" + server.max-players;
+                    color: Theme.text.with-alpha(0.67);
+                    overflow: clip;
+                }
+            }
+
+            Label {
+                width: columns.mode-width;
+                text: server.mode;
+                horizontal-alignment: center;
+            }
+
+            Label {
+                width: Theme.ping-width;
+                text: server.ping;
+                color: root.selected ? Theme.text.with-alpha(0.67) : Theme.text-dim;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    columns := Rectangle {
+        out property <length> mode-width: clamp((root.width - 37px) / 3 - 130px, 170px, 420px);
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+component ListTitle inherits HorizontalLayout {
+    in property <image> left-icon;
+    in property <string> left;
+    in property <image> right-icon;
+    in property <string> right;
+
+    padding-left: 13px;
+    padding-right: 12px;
+    alignment: space-between;
+
+    Title {
+        icon: root.left-icon;
+        text: root.left;
+    }
+
+    Title {
+        icon: root.right-icon;
+        text: root.right;
+    }
+}
+
+component Entries inherits Rectangle {
+    in property <[Entry]> entries;
+    in property <length> row-height;
+    in property <length> badge-height;
+    // Shown in the middle while it is not empty.
+    in property <string> hint;
+    in property <image> left-icon;
+    in property <string> left;
+    in property <image> right-icon;
+    in property <string> right;
+
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    ListTitle {
+        y: 0;
+        width: 100%;
+        height: 33px;
+        left-icon: root.left-icon;
+        left: root.left;
+        right-icon: root.right-icon;
+        right: root.right;
+    }
+
+    Rectangle {
+        y: 33px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    list := ListView {
+        x: 13px;
+        y: 40px;
+        width: parent.width - 19px;
+        height: parent.height - self.y - 7px;
+        vertical-scrollbar-policy: always-off;
+        horizontal-scrollbar-policy: always-off;
+
+        for entry in root.entries: HorizontalLayout {
+            height: root.row-height;
+            padding-right: 8px;
+            spacing: 8px;
+
+            Label {
+                text: entry.name;
+                font-size: 13.9px;
+                horizontal-stretch: 1;
+                // A long value is cut before the name.
+                min-width: min(self.preferred-width, 110px);
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: root.badge-height;
+                    border-radius: Theme.radius;
+                    background: Theme.background.with-alpha(0.4);
+
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        Label {
+                            text: entry.value;
+                            color: Theme.text-dim;
+                            font-size: 12.2px;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ThinScrollBar {
+        x: parent.width - 7px;
+        width: 4px;
+        y: list.y;
+        height: list.height;
+        content: list.content-height;
+        offset <=> list.content-y;
+    }
+
+    if root.hint != "": Label {
+        x: 20px;
+        y: list.y;
+        width: parent.width - 40px;
+        height: list.height;
+        text: root.hint;
+        color: Theme.text-dim;
+        font-size: 13px;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+}
+
+component Property inherits HorizontalLayout {
+    in property <image> icon;
+    in property <length> icon-size;
+    in property <brush> icon-color: Theme.icon;
+    in property <string> text;
+
+    spacing: 7px;
+
+    IconBox {
+        width: 24px;
+        height: 24px;
+        icon: root.icon;
+        icon-size: root.icon-size;
+        icon-color: root.icon-color;
+    }
+
+    Label {
+        text: root.text;
+        font-size: 13px;
+        font-weight: 600;
+        min-width: 0;
+    }
+
+    @children
+}
+
+component Stat inherits VerticalLayout {
+    in property <string> name;
+    in property <string> value;
+
+    Label {
+        height: 15px;
+        text: root.name;
+        color: Theme.placeholder;
+        font-size: 12px;
+    }
+
+    Label {
+        height: 17px;
+        text: root.value;
+        font-size: 13.5px;
+        font-weight: 600;
+    }
+}
+
+// Ping of the selected server, and how steady it is.
+component ConnectionPanel inherits Rectangle {
+    in property <Connection> connection;
+    out property <length> plot-width: root.width - plot.x - 14px;
+    out property <length> plot-height: root.height - 2 * plot.y;
+    property <color> tone: Theme.signal-color(root.connection.signal);
+
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        x: 9px;
+        y: 7px;
+        height: 32px;
+        spacing: 5px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            SignalBars {
+                background: transparent;
+                signal: root.connection.signal;
+            }
+        }
+
+        Label {
+            text: root.connection.signal == 0 ? App.texts.no-answer : root.connection.ping;
+            color: root.connection.signal > 0 ? root.tone : Theme.placeholder;
+            font-size: root.connection.signal == 0 ? 17px : 25px;
+            font-weight: 600;
+        }
+
+        if root.connection.signal > 0: Label {
+            y: 4px;
+            height: 28px;
+            text: "ms";
+            color: Theme.placeholder;
+            font-size: 14px;
+        }
+    }
+
+    HorizontalLayout {
+        x: 14px;
+        y: 44px;
+        height: 32px;
+        spacing: 15px;
+        alignment: start;
+
+        Stat {
+            name: App.texts.average;
+            value: root.connection.average;
+        }
+
+        Stat {
+            name: App.texts.jitter;
+            value: root.connection.jitter;
+        }
+    }
+
+    for label[i] in [root.connection.top, root.connection.middle, "0"]: Label {
+        x: plot.x - self.width - 8px;
+        y: plot.y + plot.height * i / 2 - self.height / 2;
+        width: 30px;
+        height: 14px;
+        text: label;
+        color: #6c6c6c;
+        font-size: 11.5px;
+        horizontal-alignment: right;
+    }
+
+    plot := Rectangle {
+        x: 195px;
+        y: 12px;
+        width: root.plot-width;
+        height: root.plot-height;
+
+        for i in 3: Rectangle {
+            y: (parent.height - 1px) * i / 2;
+            height: 1px;
+            background: Theme.border.with-alpha(0.6);
+        }
+
+        Path {
+            width: 100%;
+            height: 100%;
+            commands: root.connection.area;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            fill: root.tone.with-alpha(0.12);
+        }
+
+        // Slint shrinks the line to leave room for its width: give it that room.
+        Path {
+            x: -self.stroke-width / 2;
+            y: -self.stroke-width / 2;
+            width: parent.width + self.stroke-width;
+            height: parent.height + self.stroke-width;
+            commands: root.connection.line;
+            viewbox-width: parent.width / 1px;
+            viewbox-height: parent.height / 1px;
+            stroke: root.tone;
+            stroke-width: 2px;
+        }
+
+        if root.connection.has-last: Rectangle {
+            x: root.connection.last-x * 1px - self.width / 2;
+            y: root.connection.last-y * 1px - self.height / 2;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: root.tone.with-alpha(0.25);
+
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: root.tone;
+            }
+        }
+    }
+}
+
+component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <brush> icon-color: Theme.placeholder;
+    callback clicked;
+
+    height: 30px;
+    border-radius: Theme.radius;
+    background: touch.has-hover ? Theme.button : transparent;
+
+    Icon {
+        x: 9px;
+        size: 15px;
+        source: root.icon;
+        color: root.icon-color;
+    }
+
+    Label {
+        x: 33px;
+        width: parent.width - 41px;
+        height: 100%;
+        text: root.text;
+        font-size: 14px;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component MainWindow inherits Window {
+    title: "Open Multiplayer Launcher";
+    icon: @image-url("window-icon.png");
+    no-frame: true;
+    resize-border-width: 5px;
+    background: Theme.background;
+    default-font-family: "Montserrat";
+    // What the screen has free.
+    in property <length> room-width: 1060px;
+    in property <length> room-height: 700px;
+    // The tabs fit next to the nickname in every language.
+    out property <length> open-width: min(1060px, root.room-width);
+    out property <length> open-height: min(700px, root.room-height);
+
+    preferred-width: root.open-width;
+    preferred-height: root.open-height;
+    min-width: root.open-width;
+    min-height: root.open-height;
+
+    in property <[ServerRow]> servers;
+    in property <int> selected-index: -1;
+    in property <bool> has-selection;
+    in property <Selected> selected;
+    in property <[Entry]> players;
+    in property <[Entry]> rules;
+    in property <Connection> connection;
+    // 0: loading, 1: loaded, 2: failed
+    in property <int> load-state;
+    // Servers of each type and players of the whole public list.
+    in property <string> totals;
+    in property <Column> sorted-column;
+    in property <int> sort-direction;
+    in-out property <int> tab;
+    in-out property <string> nickname;
+    in-out property <Join> join;
+    in-out property <string> join-nickname;
+    in-out property <string> join-password;
+    in-out property <bool> join-open;
+    in-out property <Dialog> dialog;
+    in-out property <string> address;
+    in-out property <string> dialog-error;
+    in property <bool> only-omp;
+    in property <bool> only-samp;
+    in property <bool> only-with-players;
+    in property <bool> only-unlocked;
+    in property <bool> filtering;
+    in property <[Choice]> filter-languages;
+    in property <[ProfileRow]> profiles;
+    in property <bool> profile-is-new;
+    in-out property <string> profile-name;
+    in-out property <string> profile-dir;
+    in-out property <Install> install-status;
+    in-out property <Components> components;
+    in property <[ModRow]> mods;
+    in-out property <ModsStatus> mods-status;
+    // The one of the window that tells everything about it.
+    in-out property <ModRow> shown-mod;
+    in-out property <Update> update;
+    in-out property <string> custom-exe;
+    in-out property <string> model-cache;
+    in property <bool> links-enabled;
+    in property <bool> skip-loading;
+    in property <bool> auto-update;
+    in property <bool> auto-mods;
+    in property <int> language;
+    // Short message that goes away by itself.
+    in property <string> toast;
+    in property <Notice> toast-kind;
+    private property <color> toast-tone: root.toast-kind == Notice.done ? Theme.play
+        : root.toast-kind == Notice.removed ? Theme.favorite : #f5a04a;
+    in-out property <bool> side-lists: true;
+
+    callback drag-window;
+    callback toggle-maximize;
+    callback minimize;
+    callback close-window;
+    callback search(string);
+    callback tab-changed(int);
+    callback sort(Column);
+    callback select(int);
+    callback toggle-favorite;
+    callback nickname-edited(string);
+    callback open-join;
+    callback join-nickname-edited(string);
+    callback join-connect;
+    callback join-browse;
+    callback join-run-as-admin;
+    callback side-lists-changed(bool);
+    callback retry;
+    callback clear-recent;
+    callback move-favorite(int);
+    callback copy-info;
+    callback address-copied;
+    callback open-filter;
+    callback filter-toggled(int);
+    callback filter-language-toggled(int);
+    callback filter-cleared;
+    callback open-add;
+    callback add-address(string);
+    callback play-address(string);
+    callback open-settings;
+    callback use-profile(int);
+    callback edit-profile(int);
+    callback browse-profile;
+    callback save-profile;
+    callback remove-profile;
+    callback open-install(int);
+    callback install(int);
+    callback install-as-admin;
+    callback open-components;
+    callback install-component(string);
+    callback install-components;
+    callback find-driver;
+    callback install-mod(string);
+    callback uninstall-mod(string);
+    callback show-mod(ModRow);
+    callback retry-mods;
+    callback restart-as-admin;
+    callback covers-resized(length, length);
+    callback open-update;
+    callback install-update;
+    callback language-selected(int);
+    callback custom-exe-edited(string);
+    callback custom-exe-finished;
+    callback model-cache-finished;
+    callback browse-model-cache;
+    callback export-favorites;
+    callback import-favorites;
+    callback toggle-links;
+    callback toggle-skip-loading;
+    callback toggle-auto-update;
+    callback toggle-auto-mods;
+    callback visible-changed(int, int);
+    callback chart-resized(length, length);
+
+    public function scroll-to-top() {
+        list.content-y = 0;
+    }
+
+    function notify-visible() {
+        visible-changed(floor(-list.content-y / Theme.row-height), ceil(list.height / Theme.row-height) + 1);
+    }
+
+    // Copying goes through a hidden input: Slint has no clipboard element.
+    clipboard := TextInput {
+        x: -1000px;
+        width: 10px;
+        height: 10px;
+        read-only: true;
+    }
+
+    public function copy-text(text: string) {
+        clipboard.text = text;
+        clipboard.select-all();
+        clipboard.copy();
+    }
+
+    public function clipboard-text() -> string {
+        clipboard-reader.text = "";
+        clipboard-reader.paste();
+        clipboard-reader.text
+    }
+
+    clipboard-reader := TextInput {
+        x: -1000px;
+        width: 10px;
+        height: 10px;
+    }
+
+    private property <length> menu-x;
+    private property <length> menu-y;
+    private property <bool> can-move: root.tab == 2 && root.sort-direction == 0;
+    private property <length> menu-width: max(
+        max(add-text.preferred-width, remove-text.preferred-width),
+        copy-text-width.preferred-width) + 53px;
+    private property <length> menu-height: (root.can-move ? 5 : 3) * 30px + 6px;
+
+    // The longest texts of the menu.
+    add-text := Label {
+        visible: false;
+        text: App.texts.add-favorite;
+        font-size: 14px;
+    }
+
+    remove-text := Label {
+        visible: false;
+        text: App.texts.remove-favorite;
+        font-size: 14px;
+    }
+
+    copy-text-width := Label {
+        visible: false;
+        text: App.texts.copy-info;
+        font-size: 14px;
+    }
+
+    function open-menu(x: length, y: length) {
+        root.menu-x = min(x, root.width - root.menu-width - 5px);
+        root.menu-y = min(y, root.height - root.menu-height - 5px);
+        menu.show();
+    }
+
+    menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: root.menu-width;
+        height: root.menu-height;
+
+        Rectangle {
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.item;
+
+            VerticalLayout {
+                padding: 3px;
+
+                MenuItem {
+                    text: App.texts.connect;
+                    icon: @image-url("icons/play.svg");
+                    icon-color: Theme.play;
+                    clicked => { root.open-join(); }
+                }
+                MenuItem {
+                    text: root.selected.favorite ? App.texts.remove-favorite : App.texts.add-favorite;
+                    icon: root.selected.favorite ? @image-url("icons/fav_remove.svg") : @image-url("icons/fav_add.svg");
+                    icon-color: Theme.favorite;
+                    clicked => { root.toggle-favorite(); }
+                }
+                MenuItem {
+                    text: App.texts.copy-info;
+                    icon: @image-url("icons/ip.svg");
+                    clicked => { root.copy-info(); }
+                }
+                if root.can-move: MenuItem {
+                    text: App.texts.move-up;
+                    icon: @image-url("icons/up.svg");
+                    clicked => { root.move-favorite(-1); }
+                }
+                if root.can-move: MenuItem {
+                    text: App.texts.move-down;
+                    icon: @image-url("icons/down.svg");
+                    clicked => { root.move-favorite(1); }
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        // A position keeps the window size independent from its content.
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+
+        // Title bar
+        Rectangle {
+            height: 48px;
+
+            TouchArea {
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                        root.drag-window();
+                    }
+                }
+                double-clicked => { root.toggle-maximize(); }
+            }
+
+            HorizontalLayout {
+                padding-left: 13px;
+                padding-right: 13px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+
+                Rectangle {
+                    width: Theme.box;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.item;
+                    Image {
+                        width: 19px;
+                        height: 19px;
+                        source: App.logo;
+                    }
+                }
+
+                Label {
+                    text: "  Open Multiplayer";
+                    font-size: 15.7px;
+                    font-weight: 600;
+                }
+
+                Rectangle { width: 14px; }
+
+                Label {
+                    text: root.totals;
+                    font-size: 12.5px;
+                    color: #6c6c6c;
+                    horizontal-stretch: 1;
+                }
+
+                if root.update.version != "": Rectangle { width: 12px; }
+
+                if root.update.version != "": Rectangle {
+                    height: 26px;
+                    border-radius: Theme.radius;
+                    background: update-touch.has-hover ? #37824A : Theme.green;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 9px;
+                        spacing: 7px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                source: @image-url("icons/update.svg");
+                                size: 14px;
+                                color: Theme.text;
+                            }
+                        }
+
+                        Label {
+                            text: (root.update.ready ? App.texts.restart : App.texts.new-version) + " " + root.update.version;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                    }
+
+                    update-touch := TouchArea { clicked => { root.open-update(); } }
+                }
+
+                if root.update.version != "": Rectangle { width: 8px; }
+
+                Rectangle {
+                    height: 26px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: settings-touch.has-hover ? Theme.row : Theme.item;
+
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 9px;
+                        spacing: 7px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                source: @image-url("icons/settings.svg");
+                                size: 16px;
+                                color: settings-touch.has-hover ? Theme.text : Theme.placeholder;
+                            }
+                        }
+
+                        Label {
+                            text: App.texts.settings;
+                            color: settings-touch.has-hover ? Theme.text : Theme.placeholder;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                    }
+
+                    settings-touch := TouchArea { clicked => { root.open-settings(); } }
+                }
+
+                Rectangle { width: 14px; }
+
+                WindowButton {
+                    icon: @image-url("icons/window_minimize.svg");
+                    clicked => { root.minimize(); }
+                }
+
+                WindowButton {
+                    icon: @image-url("icons/window_maximize.svg");
+                    clicked => { root.toggle-maximize(); }
+                }
+
+                WindowButton {
+                    icon: @image-url("icons/window_close.svg");
+                    clicked => { root.close-window(); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 11px;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // Tabs and nickname
+        HorizontalLayout {
+            height: 30px;
+            padding-left: 13px;
+            padding-right: 13px;
+            spacing: 9px;
+
+            for item[i] in [
+                { icon: @image-url("icons/internet.svg"), label: App.texts.internet },
+                { icon: @image-url("icons/partner.svg"), label: App.texts.partners },
+                { icon: @image-url("icons/fav_tab.svg"), label: App.texts.favorites },
+                { icon: @image-url("icons/recently.svg"), label: App.texts.recent },
+                { icon: @image-url("icons/profiles.svg"), label: App.texts.profiles },
+                { icon: @image-url("icons/mods.svg"), label: App.texts.mods },
+            ]: Tab {
+                icon: item.icon;
+                label: item.label;
+                selected: root.tab == i;
+                notice: i == 5 && root.mods-status.updates > 0;
+                clicked => {
+                    root.tab = i;
+                    root.tab-changed(i);
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.tab < 4: NicknameField {
+                width: 225px;
+                inset: 30px;
+                placeholder: App.texts.nickname + "...";
+                text <=> root.nickname;
+                edited(text) => { root.nickname-edited(text); }
+
+                Icon {
+                    x: 9px;
+                    size: 14px;
+                    source: @image-url("icons/nickname.svg");
+                    color: Theme.icon;
+                }
+            }
+        }
+
+        // Search bar
+        search-bar := HorizontalLayout {
+            height: 52px;
+            padding: 11px;
+            padding-left: 13px;
+            padding-right: 13px;
+            spacing: 9px;
+
+            IconBox {
+                width: 30px;
+                height: 30px;
+                icon: @image-url("icons/filter.svg");
+                icon-size: 16px;
+                icon-color: Theme.icon;
+                clickable: true;
+                clicked => { root.open-filter(); }
+
+                Rectangle {
+                    visible: root.filtering;
+                    x: parent.width - 10px;
+                    y: 4px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.text;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+
+                search-field := Field {
+                    width: 100%;
+                    height: 100%;
+                    inset: 28px;
+                    placeholder: App.texts.search;
+                    edited(text) => { root.search(text); }
+                }
+
+                Icon {
+                    x: 9px;
+                    size: 14px;
+                    source: @image-url("icons/search.svg");
+                    color: Theme.icon;
+                }
+
+                if search-field.text != "": WindowButton {
+                    x: parent.width - self.width - 2px;
+                    icon: @image-url("icons/window_close.svg");
+                    clicked => {
+                        search-field.text = "";
+                        root.search("");
+                    }
+                }
+            }
+
+            if root.has-selection: IconBox {
+                width: 30px;
+                height: 30px;
+                border-width: 0px;
+                background: Theme.green;
+                icon: @image-url("icons/play.svg");
+                icon-size: 19px;
+                icon-color: #ffffffdd;
+                clickable: true;
+                clicked => { root.open-join(); }
+            }
+
+            if root.has-selection: IconBox {
+                width: 30px;
+                height: 30px;
+                border-width: 0px;
+                background: #6A2021;
+                icon: root.selected.favorite ? @image-url("icons/fav_remove.svg") : @image-url("icons/fav_add.svg");
+                icon-size: 16px;
+                icon-color: #ffffffdd;
+                clickable: true;
+                clicked => { root.toggle-favorite(); }
+            }
+
+            if root.tab == 3 && root.servers.length > 0: IconBox {
+                width: 30px;
+                height: 30px;
+                background: Theme.button;
+                icon: @image-url("icons/clean.svg");
+                icon-size: 16px;
+                icon-color: Theme.text;
+                clickable: true;
+                clicked => { root.clear-recent(); }
+            }
+
+            IconBox {
+                width: 30px;
+                height: 30px;
+                border-width: 0px;
+                background: Theme.green;
+                icon: @image-url("icons/add.svg");
+                icon-size: 16px;
+                icon-color: #ffffffdd;
+                clickable: true;
+                clicked => { root.open-add(); }
+            }
+
+            IconBox {
+                width: 30px;
+                height: 30px;
+                icon: root.side-lists ? @image-url("icons/close_side_lists.svg") : @image-url("icons/open_side_lists.svg");
+                icon-size: 18px;
+                icon-color: Theme.icon;
+                clickable: true;
+                clicked => {
+                    root.side-lists = !root.side-lists;
+                    root.side-lists-changed(root.side-lists);
+                }
+            }
+        }
+
+        // Lists
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 13px;
+            padding-right: 13px;
+            spacing: 13px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.item;
+
+                header := HorizontalLayout {
+                    x: list.x;
+                    y: 0;
+                    width: list.width;
+                    height: 33px;
+                    // The right edge of the rows.
+                    padding-right: 4px;
+
+                    SignalBars {
+                        background: transparent;
+                        signal: 4;
+                        lit: Theme.icon;
+                    }
+
+                    Rectangle { width: 10px; }
+
+                    SortHeader {
+                        horizontal-stretch: 1;
+                        align: start;
+                        icon: @image-url("icons/name.svg");
+                        label: App.texts.name;
+                        column: Column.name;
+                        sorted-column: root.sorted-column;
+                        direction: root.sort-direction;
+                        clicked => { root.sort(Column.name); }
+                    }
+
+                    SortHeader {
+                        width: Theme.players-width;
+                        icon: @image-url("icons/players.svg");
+                        label: App.texts.players;
+                        column: Column.players;
+                        sorted-column: root.sorted-column;
+                        direction: root.sort-direction;
+                        clicked => { root.sort(Column.players); }
+                    }
+
+                    SortHeader {
+                        width: clamp((list.width - 37px) / 3 - 130px, 170px, 420px);
+                        icon: @image-url("icons/mode.svg");
+                        label: App.texts.mode;
+                        column: Column.mode;
+                        sorted-column: root.sorted-column;
+                        direction: root.sort-direction;
+                        clicked => { root.sort(Column.mode); }
+                    }
+
+                    SortHeader {
+                        width: Theme.ping-width;
+                        icon: @image-url("icons/ping.svg");
+                        label: App.texts.ping;
+                        column: Column.ping;
+                        sorted-column: root.sorted-column;
+                        direction: root.sort-direction;
+                        clicked => { root.sort(Column.ping); }
+                    }
+                }
+
+                Rectangle {
+                    y: 33px;
+                    height: 1px;
+                    background: Theme.border;
+                }
+
+                list := ListView {
+                    x: 7px;
+                    y: 40px;
+                    width: parent.width - self.x - 10px;
+                    height: parent.height - self.y - 7px;
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: always-off;
+
+                    changed content-y => { root.notify-visible(); }
+                    changed height => { root.notify-visible(); }
+
+                    for server[i] in root.servers: Row {
+                        server: server;
+                        selected: i == root.selected-index;
+                        clicked => { root.select(i); }
+                        double-clicked => {
+                            root.select(i);
+                            root.open-join();
+                        }
+                        menu(x, y) => {
+                            root.select(i);
+                            root.open-menu(x, y);
+                        }
+                    }
+                }
+
+                ThinScrollBar {
+                    x: parent.width - self.width - 4px;
+                    y: list.y;
+                    height: list.height;
+                    content: list.content-height;
+                    offset <=> list.content-y;
+                }
+
+                if root.servers.length == 0 && root.load-state == 2 && root.tab <= 1: TextButton {
+                    y: parent.height / 2 + 20px;
+                    width: max(160px, self.preferred-width);
+                    text: App.texts.retry;
+                    clicked => { root.retry(); }
+                }
+
+                if root.servers.length == 0 && root.filtering && (root.tab > 1 || root.load-state == 1): TextButton {
+                    y: parent.height / 2 + 20px;
+                    width: max(160px, self.preferred-width);
+                    text: App.texts.clear-filters;
+                    clicked => { root.filter-cleared(); }
+                }
+
+                if root.servers.length == 0: Label {
+                    text: root.tab > 1 ? App.texts.empty : root.load-state == 0 ? App.texts.loading : root.load-state == 2 ? App.texts.load-failed : App.texts.empty;
+                    color: Theme.placeholder;
+                }
+            }
+
+            if root.side-lists: VerticalLayout {
+                width: (root.width - 39px) * 0.23;
+
+                Entries {
+                    left-icon: @image-url("icons/nickname.svg");
+                    left: App.texts.player;
+                    right-icon: @image-url("icons/score.svg");
+                    right: App.texts.score;
+                    vertical-stretch: 3;
+                    entries: root.players;
+                    hint: root.has-selection ? "" : App.texts.select-for-players;
+                    row-height: 26px;
+                    badge-height: 18px;
+                }
+
+                // Website of the selected server.
+                if root.has-selection: HorizontalLayout {
+                    height: 36px;
+                    padding-left: 10px;
+                    spacing: 5px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            visible: root.selected.website-url != "";
+                            size: 25px;
+                            source: @image-url("icons/link.svg");
+                            color: Theme.placeholder;
+                        }
+                    }
+
+                    Label {
+                        text: root.selected.website;
+                        font-size: 12.2px;
+                        font-weight: 600;
+
+                        TouchArea {
+                            enabled: root.selected.website-url != "";
+                            mouse-cursor: self.enabled ? pointer : default;
+                            clicked => { Platform.open-url(root.selected.website-url); }
+                        }
+                    }
+                }
+
+                if !root.has-selection: Rectangle { height: 10px; }
+
+                Entries {
+                    left-icon: @image-url("icons/rule.svg");
+                    left: App.texts.rule;
+                    right-icon: @image-url("icons/value.svg");
+                    right: App.texts.value;
+                    vertical-stretch: 2;
+                    entries: root.rules;
+                    hint: root.has-selection ? "" : App.texts.select-for-info;
+                    row-height: 27px;
+                    badge-height: 23px;
+                }
+            }
+        }
+
+        // Selected server
+        if root.has-selection: Rectangle {
+            height: 121px;
+
+            Rectangle {
+                x: 13px;
+                y: 10px;
+                width: parent.width - 26px;
+                height: 98px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.item;
+
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 13px;
+
+                    VerticalLayout {
+                        width: (root.width - 68px) * 0.35;
+                        spacing: 5px;
+
+                        Property {
+                            icon: root.selected.omp ? App.omp-icon : App.samp-icon;
+                            icon-size: 20px;
+                            icon-color: transparent;
+                            text: root.selected.hostname;
+                        }
+
+                        Property {
+                            icon: @image-url("icons/ip.svg");
+                            icon-size: 14px;
+                            text: root.selected.address;
+
+                            Rectangle {
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: copy-touch.has-hover ? Theme.button-hover : Theme.button;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    Label {
+                                        text: App.texts.copy;
+                                        font-size: 12.2px;
+                                        font-weight: 600;
+                                    }
+                                }
+                                copy-touch := TouchArea {
+                                    clicked => {
+                                        root.copy-text(root.selected.address);
+                                        root.address-copied();
+                                    }
+                                }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+
+                        Property {
+                            icon: @image-url("icons/nickname.svg");
+                            icon-size: 14px;
+                            text: root.selected.players;
+                        }
+                    }
+
+                    VerticalLayout {
+                        width: max((root.width - 68px) * 0.23, selected-actions.preferred-width);
+                        spacing: 5px;
+
+                        Property {
+                            icon: @image-url("icons/language.svg");
+                            icon-size: 16px;
+                            text: root.selected.language;
+                        }
+
+                        Property {
+                            icon: @image-url("icons/mode.svg");
+                            icon-size: 16px;
+                            text: root.selected.mode;
+                        }
+
+                        selected-actions := HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            Rectangle {
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: favorite-touch.has-hover ? Theme.button-hover : Theme.button;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 7px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Icon {
+                                            size: 14px;
+                                            source: root.selected.favorite ? @image-url("icons/fav_remove.svg") : @image-url("icons/fav_add.svg");
+                                            color: Theme.favorite;
+                                        }
+                                    }
+                                    Label {
+                                        text: root.selected.favorite ? App.texts.remove-favorite : App.texts.add-favorite;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                    }
+                                }
+                                favorite-touch := TouchArea { clicked => { root.toggle-favorite(); } }
+                            }
+
+                            if root.selected.discord-url != "": IconBox {
+                                border-width: 0px;
+                                background: #5865F2;
+                                icon: @image-url("icons/discord.svg");
+                                icon-size: 16px;
+                                icon-color: white;
+                                clickable: true;
+                                clicked => { Platform.open-url(root.selected.discord-url); }
+                            }
+                        }
+                    }
+
+                    ConnectionPanel {
+                        horizontal-stretch: 1;
+                        connection: root.connection;
+                        changed plot-width => { root.chart-resized(self.plot-width, self.plot-height); }
+                        init => { root.chart-resized(self.plot-width, self.plot-height); }
+                    }
+                }
+            }
+        }
+
+        if !root.has-selection: Rectangle { height: 13px; }
+    }
+
+    if root.tab == 4: ProfilesView {
+        x: 0;
+        // Below the tabs.
+        y: search-bar.y;
+        width: root.width;
+        height: root.height - self.y;
+        profiles: root.profiles;
+        lacks-components: root.components.lacks-essential;
+        use(index) => { root.use-profile(index); }
+        install(index) => { root.open-install(index); }
+        edit(index) => { root.edit-profile(index); }
+        open-components => { root.open-components(); }
+    }
+
+    if root.tab == 5: ModsView {
+        x: 0;
+        y: search-bar.y;
+        width: root.width;
+        height: root.height - self.y;
+        mods: root.mods;
+        status: root.mods-status;
+        install(id) => { root.install-mod(id); }
+        uninstall(id) => { root.uninstall-mod(id); }
+        show(mod) => { root.show-mod(mod); }
+        retry => { root.retry-mods(); }
+        run-as-admin => { root.restart-as-admin(); }
+        covers-resized(width, height) => { root.covers-resized(width, height); }
+    }
+
+    if root.join-open: JoinWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        join: root.join;
+        default-nickname: root.nickname;
+        nickname <=> root.join-nickname;
+        password <=> root.join-password;
+        close => { root.join-open = false; }
+        connect => { root.join-connect(); }
+        browse => { root.join-browse(); }
+        run-as-admin => { root.join-run-as-admin(); }
+        nickname-edited(text) => { root.join-nickname-edited(text); }
+    }
+
+    if root.dialog == Dialog.filter: FilterWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        only-omp: root.only-omp;
+        only-samp: root.only-samp;
+        only-with-players: root.only-with-players;
+        only-unlocked: root.only-unlocked;
+        languages: root.filter-languages;
+        close => { root.dialog = Dialog.none; }
+        toggled(index) => { root.filter-toggled(index); }
+        language-toggled(index) => { root.filter-language-toggled(index); }
+        clear => { root.filter-cleared(); }
+    }
+
+    if root.dialog == Dialog.add: AddWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        address <=> root.address;
+        error: root.dialog-error;
+        close => { root.dialog = Dialog.none; }
+        add => { root.add-address(root.address); }
+    }
+
+    if root.dialog == Dialog.link: LinkWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        address: root.address;
+        close => { root.dialog = Dialog.none; }
+        add => { root.add-address(root.address); }
+        play => { root.play-address(root.address); }
+    }
+
+    if root.dialog == Dialog.profile: ProfileWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        is-new: root.profile-is-new;
+        name <=> root.profile-name;
+        dir <=> root.profile-dir;
+        error: root.dialog-error;
+        close => { root.dialog = Dialog.none; }
+        browse => { root.browse-profile(); }
+        save => { root.save-profile(); }
+        remove => { root.remove-profile(); }
+    }
+
+    if root.dialog == Dialog.install: InstallWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        status: root.install-status;
+        close => { root.dialog = Dialog.none; }
+        install(choice) => { root.install(choice); }
+        run-as-admin => { root.install-as-admin(); }
+    }
+
+    if root.dialog == Dialog.components: ComponentsWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        status: root.components;
+        close => { root.dialog = Dialog.none; }
+        install(name) => { root.install-component(name); }
+        install-all => { root.install-components(); }
+        find-driver => { root.find-driver(); }
+    }
+
+    if root.dialog == Dialog.mod: ModWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        mod: root.shown-mod;
+        close => { root.dialog = Dialog.none; }
+    }
+
+    if root.dialog == Dialog.update: UpdateWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        status: root.update;
+        close => { root.dialog = Dialog.none; }
+        install => { root.install-update(); }
+        run-as-admin => { root.restart-as-admin(); }
+    }
+
+    if root.dialog == Dialog.settings: SettingsWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        custom-exe <=> root.custom-exe;
+        model-cache <=> root.model-cache;
+        links-enabled: root.links-enabled;
+        skip-loading: root.skip-loading;
+        auto-update: root.auto-update;
+        auto-mods: root.auto-mods;
+        language: root.language;
+        error: root.dialog-error;
+        close => {
+            root.custom-exe-finished();
+            root.model-cache-finished();
+            root.dialog = Dialog.none;
+        }
+        language-selected(index) => { root.language-selected(index); }
+        custom-exe-edited(text) => { root.custom-exe-edited(text); }
+        custom-exe-finished => { root.custom-exe-finished(); }
+        model-cache-finished => { root.model-cache-finished(); }
+        browse-model-cache => { root.browse-model-cache(); }
+        export-favorites => { root.export-favorites(); }
+        import-favorites => { root.import-favorites(); }
+        toggle-links => { root.toggle-links(); }
+        toggle-skip-loading => { root.toggle-skip-loading(); }
+        toggle-auto-update => { root.toggle-auto-update(); }
+        toggle-auto-mods => { root.toggle-auto-mods(); }
+    }
+
+    if root.toast != "": Rectangle {
+        // Above the panel of the selected server, which has buttons.
+        y: root.height - self.height - (root.has-selection && root.tab < 4 ? 131px : 25px);
+        width: min(toast-content.preferred-width, root.width - 40px);
+        height: 40px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: root.toast-tone;
+        background: Theme.row;
+
+        toast-content := HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 16px;
+            spacing: 10px;
+
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: root.toast-kind == Notice.done ? @image-url("icons/check.svg")
+                        : root.toast-kind == Notice.removed ? @image-url("icons/removed.svg")
+                        : @image-url("icons/warning.svg");
+                    size: 16px;
+                    color: root.toast-tone;
+                }
+            }
+
+            Label {
+                text: root.toast;
+                font-weight: 600;
+            }
+        }
+    }
+}

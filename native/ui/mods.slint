@@ -1,0 +1,440 @@
+import { ScrollView } from "std-widgets.slint";
+import { App, ErrorBox, Fact, Icon, IconBox, InstallButton, Label, Modal, ModRow, ModsStatus, ModState, TextButton, Theme, ThinScrollBar } from "common.slint";
+
+component Badge inherits Rectangle {
+    in property <ModState> state;
+
+    private property <bool> fine: root.state == ModState.installed || root.state == ModState.unlisted;
+    private property <color> tone: root.fine ? #7af1aa : root.state == ModState.outdated ? Theme.accent : #f5a04a;
+
+    width: content.preferred-width;
+    height: 24px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.tone;
+    background: Theme.background;
+
+    content := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 9px;
+        spacing: 6px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.fine ? @image-url("icons/check.svg")
+                    : root.state == ModState.outdated ? @image-url("icons/import.svg")
+                    : @image-url("icons/warning.svg");
+                size: 12px;
+                color: root.tone;
+            }
+        }
+
+        Label {
+            text: root.fine ? App.texts.installed
+                : root.state == ModState.outdated ? App.texts.mod-outdated
+                : root.state == ModState.damaged ? App.texts.mod-damaged
+                : App.texts.mod-detected;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: root.tone;
+        }
+    }
+}
+
+component ModCard inherits Rectangle {
+    in property <ModRow> mod;
+    in property <ModsStatus> status;
+    in property <length> cover-height;
+    out property <length> cover-width: root.width - 24px;
+    callback install;
+    callback uninstall;
+    callback show;
+
+    private property <bool> is-current: root.status.busy && root.status.current == root.mod.id;
+    private property <bool> enabled: root.status.has-game && !root.status.busy;
+    private property <bool> has-files: root.mod.state != ModState.absent && root.mod.state != ModState.detected;
+    // The second click is the one that does it.
+    private property <bool> confirm-install;
+    private property <bool> confirm-uninstall;
+
+    // Whatever was asked, it was about another state.
+    private property <ModState> state: root.mod.state;
+    changed state => {
+        root.confirm-install = false;
+        root.confirm-uninstall = false;
+    }
+
+    function start-install() {
+        root.confirm-uninstall = false;
+        if (root.mod.incompatible && !root.confirm-install) {
+            root.confirm-install = true;
+        } else {
+            root.confirm-install = false;
+            root.install();
+        }
+    }
+
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 9px;
+
+        Rectangle {
+            height: root.cover-height;
+            border-radius: 5px;
+            background: root.mod.cover.width > 0 ? transparent : Theme.background;
+
+            if root.mod.cover.width == 0: Icon {
+                source: @image-url("icons/mods.svg");
+                size: 44px;
+                color: Theme.border;
+            }
+
+            if root.mod.cover.width > 0: Image {
+                // Already has this size, unless the window has just changed.
+                width: 100%;
+                height: 100%;
+                source: root.mod.cover;
+                image-fit: fill;
+            }
+
+            if root.mod.state != ModState.absent: Badge {
+                x: parent.width - self.width - 8px;
+                y: 8px;
+                state: root.mod.state;
+            }
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.show(); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 1px;
+
+            HorizontalLayout {
+                height: 22px;
+                spacing: 8px;
+
+                Label {
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                    text: root.mod.name;
+                    font-size: 16px;
+                    font-weight: 600;
+                }
+
+                Label {
+                    text: root.mod.version;
+                    font-size: 13px;
+                    color: Theme.placeholder;
+                }
+            }
+
+            Label {
+                height: 17px;
+                min-width: 0;
+                text: root.mod.author == "" ? "" : App.texts.made-by + " " + root.mod.author;
+                font-size: 12.5px;
+                color: Theme.placeholder;
+            }
+        }
+
+        Label {
+            height: 50px;
+            min-width: 0;
+            text: root.mod.state == ModState.unlisted ? App.texts.mod-unlisted : root.mod.description;
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: top;
+        }
+
+        HorizontalLayout {
+            height: 18px;
+            spacing: 7px;
+
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: root.mod.incompatible ? @image-url("icons/warning.svg") : @image-url("icons/name.svg");
+                    size: 14px;
+                    color: root.mod.incompatible ? #f5a04a : Theme.placeholder;
+                }
+            }
+
+            Label {
+                horizontal-stretch: 1;
+                min-width: 0;
+                text: root.mod.state == ModState.unlisted ? "-"
+                    : "SA-MP: " + (root.mod.samp == "" ? App.texts.mod-any-samp : root.mod.samp);
+                font-size: 12.5px;
+                font-weight: 600;
+                color: root.mod.incompatible ? #f5a04a : Theme.placeholder;
+            }
+        }
+
+        HorizontalLayout {
+            height: 33px;
+            spacing: 8px;
+
+            if root.mod.state != ModState.unlisted: InstallButton {
+                horizontal-stretch: 1;
+                // The same width as the other one.
+                preferred-width: 0;
+                main: root.mod.state != ModState.installed;
+                enabled: root.enabled;
+                running: root.is-current;
+                progress: root.status.progress;
+                working: root.has-files ? App.texts.mod-working : App.texts.installing;
+                text: root.confirm-install ? App.texts.mod-install-anyway
+                    : root.mod.state == ModState.outdated ? App.texts.update
+                    : root.has-files ? App.texts.repair
+                    : App.texts.install;
+                clicked => { root.start-install(); }
+            }
+
+            if root.has-files: TextButton {
+                horizontal-stretch: 1;
+                preferred-width: 0;
+                enabled: root.enabled;
+                danger: root.confirm-uninstall;
+                text: root.confirm-uninstall ? App.texts.uninstall-confirm : App.texts.uninstall;
+                clicked => {
+                    root.confirm-install = false;
+                    if (root.confirm-uninstall) {
+                        root.confirm-uninstall = false;
+                        root.uninstall();
+                    } else {
+                        root.confirm-uninstall = true;
+                    }
+                }
+            }
+
+            if root.mod.state != ModState.unlisted: IconBox {
+                width: 33px;
+                height: 33px;
+                background: Theme.button;
+                icon: @image-url("icons/info.svg");
+                icon-size: 15px;
+                icon-color: Theme.text;
+                clickable: true;
+                clicked => { root.show(); }
+            }
+        }
+    }
+}
+
+// Covers the search bar and the lists of servers.
+export component ModsView inherits Rectangle {
+    in property <[ModRow]> mods;
+    in property <ModsStatus> status;
+    callback install(string);
+    callback uninstall(string);
+    callback show(ModRow);
+    callback retry;
+    callback run-as-admin;
+    callback covers-resized(length, length);
+
+    private property <int> columns: root.width < 1400px ? 3 : root.width < 1800px ? 4 : 5;
+    private property <length> gap: 12px;
+    // Whole pixels, or the covers would be scaled again.
+    private property <length> card-width: floor((root.width - 26px - 12px - (root.columns - 1) * root.gap) / root.columns / 1phx) * 1phx;
+    private property <length> cover-width: root.card-width - 24px;
+    private property <length> cover-height: round(root.cover-width * 0.45 / 1phx) * 1phx;
+    // What the rest of the card needs.
+    private property <length> card-height: root.cover-height + 24px + 40px + 50px + 18px + 33px + 4 * 9px;
+    private property <int> rows: ceil(root.mods.length / root.columns);
+
+    changed cover-width => { root.covers-resized(root.cover-width, root.cover-height); }
+    init => { root.covers-resized(root.cover-width, root.cover-height); }
+
+    background: Theme.background;
+
+    TouchArea {
+        scroll-event(event) => { accept }
+    }
+
+    Label {
+        x: 13px;
+        y: 11px;
+        width: parent.width - 26px;
+        height: 30px;
+        text: root.status.has-game
+            ? App.texts.mods-of + " " + root.status.profile + "  ·  SA-MP " + (root.status.samp == "" ? "-" : root.status.samp)
+            : App.texts.mods-no-game;
+        color: root.status.has-game ? Theme.placeholder : #f5a04a;
+    }
+
+    if root.status.error != "": HorizontalLayout {
+        x: 13px;
+        y: 48px;
+        width: parent.width - 26px;
+        height: 42px;
+        spacing: 8px;
+
+        ErrorBox {
+            horizontal-stretch: 1;
+            text: root.status.error;
+        }
+
+        if root.status.needs-admin: TextButton {
+            width: self.preferred-width;
+            height: 42px;
+            text: App.texts.run-as-admin;
+            clicked => { root.run-as-admin(); }
+        }
+    }
+
+    list := ScrollView {
+        x: 13px;
+        y: root.status.error != "" ? 102px : 52px;
+        width: parent.width - 26px;
+        height: parent.height - self.y - 13px;
+        vertical-scrollbar-policy: always-off;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.width;
+        content-height: max(root.rows * (root.card-height + root.gap) - root.gap, 0px);
+
+        for entry[i] in root.mods: ModCard {
+            x: mod(i, root.columns) * (root.card-width + root.gap);
+            y: floor(i / root.columns) * (root.card-height + root.gap);
+            width: root.card-width;
+            height: root.card-height;
+            cover-height: root.cover-height;
+            mod: entry;
+            status: root.status;
+            install => { root.install(entry.id); }
+            uninstall => { root.uninstall(entry.id); }
+            show => { root.show(entry); }
+        }
+    }
+
+    ThinScrollBar {
+        x: parent.width - self.width - 13px;
+        y: list.y;
+        height: list.height;
+        content: list.content-height;
+        offset <=> list.content-y;
+    }
+
+    if root.mods.length == 0: Label {
+        text: root.status.is-loading ? App.texts.mods-loading
+            : root.status.load-failed ? App.texts.mods-failed : App.texts.mods-empty;
+        color: Theme.placeholder;
+    }
+
+    if root.mods.length == 0 && root.status.load-failed && !root.status.is-loading: TextButton {
+        y: parent.height / 2 + 20px;
+        width: max(160px, self.preferred-width);
+        text: App.texts.retry;
+        clicked => { root.retry(); }
+    }
+}
+
+// All that is known about a mod.
+export component ModWindow inherits Modal {
+    in property <ModRow> mod;
+
+    private property <length> gap: 8px;
+
+    box-width: 560px;
+    box-max-width: 560px;
+    title: root.mod.name;
+    accepted => { root.close(); }
+
+    HorizontalLayout {
+        spacing: root.gap;
+
+        Fact {
+            horizontal-stretch: 1;
+            icon: @image-url("icons/name.svg");
+            name: App.texts.mod-version;
+            value: root.mod.version;
+        }
+
+        Fact {
+            horizontal-stretch: 1;
+            icon: @image-url("icons/size.svg");
+            name: App.texts.size;
+            value: root.mod.size;
+        }
+
+        if root.mod.author != "": Fact {
+            horizontal-stretch: 2;
+            icon: @image-url("icons/nickname.svg");
+            name: App.texts.mod-author;
+            value: root.mod.author;
+        }
+    }
+
+    Fact {
+        icon: root.mod.incompatible ? @image-url("icons/warning.svg") : @image-url("icons/check.svg");
+        name: App.texts.mod-works-with;
+        value: root.mod.samp == "" ? App.texts.mod-any-samp : root.mod.samp;
+        value-color: root.mod.incompatible ? #f5a04a : Theme.text;
+    }
+
+    if root.mod.requires != "": Fact {
+        icon: @image-url("icons/mods.svg");
+        name: App.texts.mod-requires;
+        value: root.mod.requires;
+    }
+
+    if root.mod.installed-version != "" && root.mod.installed-version != root.mod.version: Fact {
+        icon: @image-url("icons/folder.svg");
+        name: App.texts.mod-installed-version;
+        value: root.mod.installed-version;
+    }
+
+    if root.mod.incompatible: Label {
+        min-width: 0;
+        text: App.texts.mod-incompatible;
+        color: #f5a04a;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    if root.mod.description != "": Rectangle {
+        height: min(text.preferred-height, 240px) + 12px;
+
+        description := ScrollView {
+            y: 6px;
+            width: 100%;
+            height: parent.height - 12px;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.width;
+            content-height: text.preferred-height;
+
+            text := Label {
+                x: 0;
+                y: 0;
+                width: description.width - 14px;
+                text: root.mod.description;
+                font-size: 13.5px;
+                wrap: word-wrap;
+                vertical-alignment: top;
+            }
+        }
+
+        ThinScrollBar {
+            x: parent.width - self.width;
+            y: description.y;
+            height: description.height;
+            content: description.content-height;
+            offset <=> description.content-y;
+        }
+    }
+
+    if root.mod.website != "": TextButton {
+        text: App.texts.mod-website;
+        icon: @image-url("icons/link.svg");
+        clicked => { Platform.open-url(root.mod.website); }
+    }
+}

@@ -1,0 +1,742 @@
+import { ScrollView } from "std-widgets.slint";
+import { App, ComponentRow, Components, ErrorBox, Fact, Field, Icon, Install, InstallButton, Label, Modal, ProfileRow, TextButton, Theme, ThinScrollBar } from "common.slint";
+
+component ProfileCard inherits Rectangle {
+    in property <ProfileRow> profile;
+    callback use;
+    callback install;
+    callback edit;
+
+    private property <length> button-width: (root.width - 30px - 16px) / 3;
+
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.profile.active ? Theme.green : Theme.border;
+    background: Theme.item;
+
+    VerticalLayout {
+        padding: 15px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            height: 54px;
+            spacing: 13px;
+
+            Rectangle {
+                width: 54px;
+                border-radius: 6px;
+                border-width: root.profile.active ? 0px : 1px;
+                border-color: Theme.border;
+                background: root.profile.active ? Theme.green : Theme.background;
+                Icon {
+                    source: @image-url("icons/profiles.svg");
+                    size: 28px;
+                    color: root.profile.active ? Theme.text : Theme.icon;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0;
+                alignment: center;
+                spacing: 2px;
+
+                Label {
+                    text: root.profile.title;
+                    font-size: 12px;
+                    color: Theme.placeholder;
+                }
+
+                Label {
+                    text: root.profile.name;
+                    font-size: 16px;
+                    font-weight: 600;
+                }
+
+                Label {
+                    text: root.profile.path;
+                    font-size: 12.5px;
+                    color: Theme.placeholder;
+                }
+            }
+        }
+
+        if root.profile.has-game: HorizontalLayout {
+            spacing: 8px;
+
+            Fact {
+                width: root.button-width;
+                background: Theme.background;
+                icon: @image-url("icons/size.svg");
+                name: App.texts.size;
+                value: root.profile.size;
+            }
+
+            Fact {
+                horizontal-stretch: 1;
+                background: Theme.background;
+                icon: @image-url("icons/name.svg");
+                name: App.texts.samp-version;
+                value: root.profile.samp;
+                value-color: root.profile.has-samp ? Theme.text : #f5a04a;
+            }
+        }
+
+        if !root.profile.has-game: ErrorBox {
+            height: 54px;
+            text: App.texts.profile-no-game;
+        }
+
+        HorizontalLayout {
+            height: 34px;
+            spacing: 8px;
+
+            if !root.profile.active: TextButton {
+                width: root.button-width;
+                height: 34px;
+                main: true;
+                text: App.texts.use-profile;
+                clicked => { root.use(); }
+            }
+
+            if root.profile.active: Rectangle {
+                width: root.button-width;
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 7px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            source: @image-url("icons/check.svg");
+                            size: 14px;
+                            color: #7af1aa;
+                        }
+                    }
+
+                    Label {
+                        text: App.texts.in-use;
+                        color: #7af1aa;
+                        font-weight: 600;
+                    }
+                }
+            }
+
+            TextButton {
+                width: root.button-width;
+                height: 34px;
+                enabled: root.profile.has-game;
+                text: root.profile.has-samp ? App.texts.change-samp : App.texts.install-samp;
+                clicked => { root.install(); }
+            }
+
+            TextButton {
+                width: root.button-width;
+                height: 34px;
+                text: App.texts.edit;
+                clicked => { root.edit(); }
+            }
+        }
+    }
+}
+
+// In the place of the next profile.
+component AddCard inherits Rectangle {
+    in property <string> hint;
+    callback clicked;
+
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.placeholder : Theme.border;
+    background: touch.has-hover ? Theme.item : transparent;
+
+    VerticalLayout {
+        padding: 20px;
+        alignment: center;
+        spacing: 9px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 6px;
+                background: Theme.green;
+                Icon {
+                    source: @image-url("icons/add.svg");
+                    size: 18px;
+                    color: Theme.text;
+                }
+            }
+        }
+
+        Label {
+            text: App.texts.add-profile;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+
+        Label {
+            text: root.hint;
+            font-size: 13px;
+            color: Theme.placeholder;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Covers the search bar and the lists of servers.
+export component ProfilesView inherits Rectangle {
+    in property <[ProfileRow]> profiles;
+    in property <bool> lacks-components;
+    callback use(int);
+    callback install(int);
+    // -1 to create one.
+    callback edit(int);
+    callback open-components;
+
+    private property <int> columns: root.width < 1400px ? 2 : 3;
+    private property <length> gap: 12px;
+    private property <length> card-width: (list.width - (root.columns - 1) * root.gap) / root.columns;
+    private property <length> card-height: 198px;
+    // With the card to add one.
+    private property <int> rows: ceil((root.profiles.length + 1) / root.columns);
+    private property <length> cards-height: root.rows * (root.card-height + root.gap) - root.gap;
+
+    pure function card-x(index: int) -> length {
+        return mod(index, root.columns) * (root.card-width + root.gap);
+    }
+
+    pure function card-y(index: int) -> length {
+        return floor(index / root.columns) * (root.card-height + root.gap);
+    }
+
+    background: Theme.background;
+
+    TouchArea {
+        scroll-event(event) => { accept }
+    }
+
+    Label {
+        x: 13px;
+        y: 11px;
+        width: components-button.x - self.x - 13px;
+        height: 30px;
+        text: App.texts.profiles-description;
+        color: Theme.placeholder;
+    }
+
+    components-button := TextButton {
+        x: parent.width - self.width - 13px;
+        y: 11px;
+        width: self.preferred-width;
+        height: 30px;
+        text: root.lacks-components ? App.texts.components-missing : App.texts.components;
+        text-color: root.lacks-components ? #f5a04a : Theme.text;
+        icon: root.lacks-components ? @image-url("icons/warning.svg") : @image-url("");
+        clicked => { root.open-components(); }
+    }
+
+    list := ScrollView {
+        x: 13px;
+        y: 52px;
+        // Room for the scroll bar only when there is one.
+        width: parent.width - 26px - (root.cards-height > self.height ? 12px : 0px);
+        height: parent.height - self.y - 13px;
+        vertical-scrollbar-policy: always-off;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.width;
+        content-height: root.cards-height;
+
+        for profile[i] in root.profiles: ProfileCard {
+            x: root.card-x(i);
+            y: root.card-y(i);
+            width: root.card-width;
+            height: root.card-height;
+            profile: profile;
+            use => { root.use(i); }
+            install => { root.install(i); }
+            edit => { root.edit(i); }
+        }
+
+        AddCard {
+            x: root.card-x(root.profiles.length);
+            y: root.card-y(root.profiles.length);
+            width: root.card-width;
+            height: root.card-height;
+            hint: root.profiles.length == 0 ? App.texts.profiles-empty : App.texts.add-profile-hint;
+            clicked => { root.edit(-1); }
+        }
+    }
+
+    ThinScrollBar {
+        x: parent.width - self.width - 13px;
+        y: list.y;
+        height: list.height;
+        content: list.content-height;
+        offset <=> list.content-y;
+    }
+}
+
+export component ProfileWindow inherits Modal {
+    in property <bool> is-new;
+    in-out property <string> name;
+    in-out property <string> dir;
+    in property <string> error;
+    callback browse;
+    callback save;
+    callback remove;
+
+    private property <bool> confirm-remove;
+
+    box-width: 580px;
+    title: root.is-new ? App.texts.add-profile : App.texts.edit-profile;
+    takes-focus: false;
+    accepted => { root.save(); }
+
+    Label {
+        text: App.texts.profile-name + ":";
+        font-weight: 600;
+    }
+
+    name-field := Field {
+        height: 33px;
+        inset: 8px;
+        placeholder: App.texts.profile-name-placeholder;
+        text <=> root.name;
+        accepted => { root.save(); }
+    }
+
+    Label {
+        text: App.texts.game-dir + ":";
+        font-weight: 600;
+    }
+
+    HorizontalLayout {
+        height: 33px;
+        spacing: 8px;
+
+        Field {
+            horizontal-stretch: 1;
+            inset: 8px;
+            text <=> root.dir;
+            accepted => { root.save(); }
+        }
+
+        TextButton {
+            width: 105px;
+            text: App.texts.browse;
+            clicked => { root.browse(); }
+        }
+    }
+
+    if root.error != "": Label {
+        text: root.error;
+        color: #ff7a70;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    Rectangle { height: 3px; }
+
+    TextButton {
+        text: App.texts.save;
+        clicked => { root.save(); }
+    }
+
+    if !root.is-new: TextButton {
+        text: root.confirm-remove ? App.texts.remove-profile-confirm : App.texts.remove-profile;
+        danger: root.confirm-remove;
+        clicked => {
+            if (root.confirm-remove) {
+                root.remove();
+            } else {
+                root.confirm-remove = true;
+            }
+        }
+    }
+
+    init => { name-field.focus-input(); }
+}
+
+component SectionTitle inherits Label {
+    height: 24px;
+    vertical-alignment: bottom;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: Theme.placeholder;
+}
+
+component VersionCard inherits Rectangle {
+    in property <string> name;
+    // It has nothing to install.
+    in property <bool> installed;
+    in property <bool> chosen;
+    in property <bool> enabled;
+    callback clicked;
+
+    height: 48px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.chosen ? Theme.accent : touch.has-hover && touch.enabled ? Theme.placeholder : Theme.border;
+    background: root.chosen ? Theme.accent.with-alpha(0.12) : Theme.item;
+
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        spacing: 11px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: root.installed ? 0px : 1px;
+                border-color: root.chosen ? Theme.accent : #5C596B;
+                background: root.installed ? transparent : Theme.input;
+
+                if root.chosen: Rectangle {
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 5px;
+                    background: Theme.accent;
+                }
+
+                if root.installed: Icon {
+                    source: @image-url("icons/check.svg");
+                    size: 16px;
+                    color: #7af1aa;
+                }
+            }
+        }
+
+        Label {
+            horizontal-stretch: 1;
+            text: root.name;
+            font-weight: 600;
+            opacity: root.enabled || root.installed || root.chosen ? 1 : 0.5;
+        }
+
+        if root.installed: Label {
+            text: App.texts.installed;
+            font-size: 13px;
+            font-weight: 600;
+            color: #7af1aa;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled && !root.installed;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component InstallWindow inherits Modal {
+    in property <Install> status;
+    callback install(int);
+    callback run-as-admin;
+
+    private property <int> choice: -1;
+    private property <length> gap: 8px;
+    private property <length> half: (root.box-width - 30px - root.gap) / 2;
+
+    function start() {
+        if (root.choice >= 0 && !root.status.running) {
+            root.install(root.choice);
+        }
+    }
+
+    box-width: 540px;
+    title: root.status.has-samp ? App.texts.change-samp : App.texts.install-samp;
+    accepted => { root.start(); }
+
+    // Where it is installed.
+    Rectangle {
+        height: 62px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.item;
+
+        HorizontalLayout {
+            padding: 11px;
+            spacing: 12px;
+
+            Rectangle {
+                width: 40px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.background;
+                Icon {
+                    source: @image-url("icons/profiles.svg");
+                    size: 22px;
+                    color: Theme.icon;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0;
+                alignment: center;
+                spacing: 2px;
+
+                Label {
+                    min-width: 0;
+                    text: root.status.profile;
+                    font-size: 15.7px;
+                    font-weight: 600;
+                }
+
+                Label {
+                    min-width: 0;
+                    text: App.texts.install-current + ": " + root.status.current;
+                    font-size: 13px;
+                    color: root.status.has-samp ? Theme.placeholder : #f5a04a;
+                }
+            }
+        }
+    }
+
+    SectionTitle { text: App.texts.install-choose; }
+
+    // In two columns.
+    Rectangle {
+        height: ceil(root.status.versions.length / 2) * (48px + root.gap) - root.gap;
+
+        for version[i] in root.status.versions: VersionCard {
+            x: mod(i, 2) * (root.half + root.gap);
+            y: floor(i / 2) * (48px + root.gap);
+            width: root.half;
+            name: version.name;
+            installed: version.selected;
+            chosen: root.choice == i;
+            enabled: !root.status.running;
+            clicked => { root.choice = i; }
+        }
+    }
+
+    if root.status.has-samp: HorizontalLayout {
+        padding-top: 2px;
+        padding-bottom: 2px;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: @image-url("icons/info.svg");
+                size: 14px;
+                color: Theme.placeholder;
+            }
+        }
+
+        Label {
+            horizontal-stretch: 1;
+            text: App.texts.install-replaces;
+            color: Theme.placeholder;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+    }
+
+    if root.status.error != "": ErrorBox { text: root.status.error; }
+
+    if root.status.needs-admin: TextButton {
+        text: App.texts.run-as-admin;
+        clicked => { root.run-as-admin(); }
+    }
+
+    InstallButton {
+        height: 38px;
+        main: true;
+        enabled: root.choice >= 0;
+        running: root.status.running;
+        progress: root.status.progress;
+        text: App.texts.install + (root.choice >= 0 ? " " + root.status.versions[root.choice].name : "");
+        clicked => { root.start(); }
+    }
+}
+
+component StateIcon inherits Rectangle {
+    in property <bool> ready;
+
+    private property <color> tone: root.ready ? #7af1aa : #f5a04a;
+
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    background: root.tone.with-alpha(0.12);
+
+    Icon {
+        source: root.ready ? @image-url("icons/check.svg") : @image-url("icons/warning.svg");
+        size: 16px;
+        color: root.tone;
+    }
+}
+
+component ComponentCard inherits Rectangle {
+    in property <ComponentRow> component;
+    in property <bool> enabled;
+    callback install;
+    callback find-driver;
+
+    height: 54px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 11px;
+
+        VerticalLayout {
+            alignment: center;
+            StateIcon { ready: root.component.installed; }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0;
+            alignment: center;
+            spacing: 1px;
+
+            Label {
+                min-width: 0;
+                text: root.component.name;
+                font-size: 14px;
+                font-weight: 600;
+            }
+
+            Label {
+                min-width: 0;
+                text: root.component.detail;
+                font-size: 12.5px;
+                color: root.component.installed ? Theme.placeholder : #f5a04a;
+            }
+        }
+
+        if root.component.installed: Label {
+            text: App.texts.installed;
+            font-size: 13px;
+            font-weight: 600;
+            color: #7af1aa;
+        }
+
+        if !root.component.installed: VerticalLayout {
+            alignment: center;
+            TextButton {
+                width: self.preferred-width;
+                height: 32px;
+                enabled: root.enabled || root.component.is-driver;
+                text: root.component.is-driver ? App.texts.find-driver : App.texts.install;
+                clicked => {
+                    if (root.component.is-driver) {
+                        root.find-driver();
+                    } else {
+                        root.install();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ComponentsWindow inherits Modal {
+    in property <Components> status;
+    callback install(string);
+    callback install-all;
+    callback find-driver;
+
+    private property <bool> ready: root.status.missing == 0 && !root.status.lacks-essential;
+    private property <length> gap: 8px;
+    private property <length> half: (root.box-width - 30px - root.gap) / 2;
+
+    box-width: 720px;
+    title: App.texts.components-title;
+
+    // What there is to do, and the button that does it.
+    Rectangle {
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: root.ready ? Theme.border : #6B4A2A;
+        background: Theme.item;
+
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 14px;
+
+            VerticalLayout {
+                alignment: center;
+                StateIcon { ready: root.ready; }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+
+                Label {
+                    min-width: 0;
+                    text: root.ready ? App.texts.nothing-missing : App.texts.components-missing;
+                    font-size: 16px;
+                    font-weight: 600;
+                }
+
+                Label {
+                    min-width: 0;
+                    text: App.texts.components-description;
+                    color: Theme.placeholder;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.status.missing > 0 || root.status.running: VerticalLayout {
+                alignment: center;
+                InstallButton {
+                    width: self.preferred-width;
+                    main: true;
+                    enabled: root.status.missing > 0;
+                    running: root.status.running;
+                    progress: root.status.progress;
+                    text: App.texts.install-missing;
+                    clicked => { root.install-all(); }
+                }
+            }
+        }
+    }
+
+    if root.status.error != "": ErrorBox { text: root.status.error; }
+
+    SectionTitle { text: App.texts.needed-to-play; }
+
+    for component in root.status.essentials: ComponentCard {
+        component: component;
+        enabled: !root.status.running;
+        install => { root.install(component.name); }
+        find-driver => { root.find-driver(); }
+    }
+
+    SectionTitle { text: App.texts.needed-by-mods; }
+
+    // In two columns.
+    Rectangle {
+        height: ceil(root.status.for-mods.length / 2) * (54px + root.gap) - root.gap;
+
+        for component[i] in root.status.for-mods: ComponentCard {
+            x: mod(i, 2) * (root.half + root.gap);
+            y: floor(i / 2) * (54px + root.gap);
+            width: root.half;
+            component: component;
+            enabled: !root.status.running;
+            install => { root.install(component.name); }
+        }
+    }
+}

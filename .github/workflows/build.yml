@@ -1,0 +1,33 @@
+name: "Build"
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "master"
+  pull_request:
+    branches:
+      - "master"
+
+jobs:
+  build:
+    name: Windows build
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+
+      # rustup reads the toolchain and target from native/rust-toolchain.toml.
+      - name: Test
+        run: cargo test --locked --target i686-pc-windows-msvc
+
+      - name: Build
+        run: cargo build --release --locked --target i686-pc-windows-msvc
+
+      - name: Upload the launcher
+        uses: actions/upload-artifact@v7
+        with:
+          path: native/target/i686-pc-windows-msvc/release/omp-launcher.exe
+          if-no-files-found: error
+          archive: false

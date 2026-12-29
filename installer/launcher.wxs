@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Installs the launcher for the current user, without administrator permissions. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="$(var.ProductCode)" Name="Open Multiplayer Launcher" Version="$(var.Version)"
+           Manufacturer="mendo4fun" Language="!(loc.Language)" Codepage="1252"
+           UpgradeCode="6B0E2D0B-0C0F-4F0C-9A35-5B1B3E6D7C41">
+    <Package InstallerVersion="500" InstallScope="perUser" Compressed="yes" Platform="x86" SummaryCodepage="1252" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- The same version replaces itself too, as builds may share a number. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="!(loc.NewerInstalled)" />
+
+    <!-- This value only exists since Windows 10. -->
+    <Property Id="WINDOWS10">
+      <RegistrySearch Id="Windows10" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentMajorVersionNumber" Type="raw" />
+    </Property>
+    <Condition Message="!(loc.NeedsWindows10)">Installed OR WINDOWS10</Condition>
+
+    <!-- An update goes where the launcher already is. -->
+    <Property Id="INSTALLDIR" Secure="yes">
+      <RegistrySearch Id="InstallDir" Root="HKCU" Key="Software\omp-launcher" Name="InstallDir" Type="raw" />
+    </Property>
+
+    <Icon Id="Launcher.ico" SourceFile="..\native\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Launcher.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mendohub/open-multiplayer-launcher" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- Without a restore point of Windows, which takes longer than the rest. -->
+    <Property Id="MSIFASTINSTALL" Value="1" />
+
+    <!-- Next to the executable, where the launcher keeps its settings: it has to
+         be a folder that can be written without administrator permissions. -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDir" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Open Multiplayer Launcher" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <!-- What is installed for a user has to be tracked in the registry. -->
+      <Component Id="Launcher" Guid="C2B7A6D4-51F3-4E0C-9B68-7A3D1F4E8052">
+        <RegistryValue Root="HKCU" Key="Software\omp-launcher" Name="InstallDir" Type="string"
+                       Value="[INSTALLDIR]" KeyPath="yes" />
+        <File Id="Launcher" Name="omp-launcher.exe" Source="$(var.Launcher)" />
+        <File Id="License" Name="LICENSE.txt" Source="..\LICENSE" />
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Open Multiplayer Launcher"
+                  Description="!(loc.Description)" Target="[#Launcher]" WorkingDirectory="INSTALLDIR" />
+        <Shortcut Id="Desktop" Directory="DesktopFolder" Name="Open Multiplayer Launcher"
+                  Description="!(loc.Description)" Target="[#Launcher]" WorkingDirectory="INSTALLDIR" />
+        <!-- Only when they are empty. -->
+        <RemoveFolder Id="INSTALLDIR" On="uninstall" />
+        <RemoveFolder Id="ProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Launcher" Level="1">
+      <ComponentRef Id="Launcher" />
+    </Feature>
+
+    <!-- The links and the downloads, which only the launcher knows about. -->
+    <CustomAction Id="RemoveTraces" FileKey="Launcher" ExeCommand="--uninstall" Execute="deferred" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveTraces" Before="RemoveFiles">REMOVE = "ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+
+    <Property Id="WixShellExecTarget" Value="[#Launcher]" />
+    <CustomAction Id="OpenLauncher" BinaryKey="WixCA" DllEntry="WixShellExec" Return="ignore" Impersonate="yes" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.OpenLauncher)" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+    <WixVariable Id="WixUIBannerBmp" Value="banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="dialog.bmp" />
+
+    <!-- WixUI_InstallDir, without the page to accept a license. -->
+    <UI Id="Pages">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="WixUI_Mode" Value="InstallDir" />
+
+      <DialogRef Id="BrowseDlg" />
+      <DialogRef Id="DiskCostDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg">NOT Installed</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1">1</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2">1</Publish>
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1">1</Publish>
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2">1</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Order="1">NOT Installed</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2">Installed</Publish>
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenLauncher" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Product>
+</Wix>

@@ -1,0 +1,418 @@
+//! The window that asks for the nickname before entering a server.
+
+use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use log::warn;
+use slint::{ComponentHandle, SharedString};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+use crate::constants::SAMP_DLL;
+use crate::errors::LauncherError;
+use crate::texts::Language;
+use crate::{
+    args, game, net, running, settings, signal, store, texts, with_ui, App, Join, JoinAction,
+    MainWindow, Notice, Server, Texts, Ui,
+};
+
+pub struct Joining {
+    server: usize,
+    /// The game is being started: nothing else can be launched.
+    launching: bool,
+}
+
+enum Failure {
+    Address,
+    Launch(LauncherError),
+}
+
+pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
+    let handler = ui.clone();
+    window.on_nickname_edited(move |name| {
+        handler.state.borrow_mut().store.data.nickname = name.trim().to_string();
+        handler.save_later();
+    });
+    let handler = ui.clone();
+    window.on_open_join(move || handler.open_join());
+    let handler = ui.clone();
+    window.on_join_nickname_edited(move |name| {
+        let name = name.trim();
+        // The one of every server is not saved again for this one.
+        let is_own = !name.is_empty() && name != handler.state.borrow().store.data.nickname;
+        handler.edit_server_settings(|settings| {
+            settings.nickname = is_own.then(|| name.to_string());
+        });
+    });
+    let handler = ui.clone();
+    window.on_join_connect(move || handler.launch());
+    window.on_join_browse(|| {
+        // Without the game, it is still the same error and the same button.
+        settings::pick_folder(|ui, dir| _ = ui.set_game_dir(dir));
+    });
+    let handler = ui.clone();
+    window.on_join_run_as_admin(move || {
+        handler.state.borrow_mut().save();
+        if run_as_admin() {
+            let _ = slint::quit_event_loop();
+        }
+    });
+}
+
+/// Only when there is more than one.
+fn chosen_profile(data: &store::Data) -> SharedString {
+    let active = data.active_profile().filter(|_| data.profiles.len() > 1);
+    active.map(|index| data.profiles[index].name.as_str().into()).unwrap_or_default()
+}
+
+/// What changes while the window is open.
+fn describe_server(join: &mut Join, server: &Server) {
+    join.hostname = server.hostname.as_str().into();
+    join.players = slint::format!("{}/{}", server.players, server.max_players);
+    join.mode = server.mode.as_str().into();
+    join.ping = server.ping.map(|ping| slint::format!("{ping}")).unwrap_or_default();
+    join.signal = signal(server);
+    join.locked = server.password;
+}
+
+/// What the game folder lacks to be able to play.
+fn missing(game_dir: &Path, texts: &Texts) -> Option<SharedString> {
+    if !game::has_game(game_dir) {
+        Some(texts.error_no_game.clone())
+    } else if !game::has_samp(game_dir) {
+        Some(texts.error_no_samp.clone())
+    } else {
+        None
+    }
+}
+
+impl Ui {
+    fn update_join(&self, change: impl FnOnce(&mut Join)) {
+        let Some(window) = self.window.upgrade() else { return };
+        let mut join = window.get_join();
+        change(&mut join);
+        window.set_join(join);
+    }
+
+    fn edit_server_settings(&self, change: impl FnOnce(&mut store::ServerSettings)) {
+        {
+            let mut state = self.state.borrow_mut();
+            let Some(joining) = &state.joining else { return };
+            let key = state.servers[joining.server].key();
+            change(state.store.data.server_settings_mut(&key));
+        }
+        self.save_later();
+    }
+
+    pub fn is_launching(&self) -> bool {
+        self.state.borrow().joining.as_ref().is_some_and(|joining| joining.launching)
+    }
+
+    /// Tells whether a game is open, also when something else started it, like
+    /// this launcher before the user closed it and opened it again.
+    pub fn watch_open_game(&self) -> bool {
+        if self.state.borrow().playing {
+            return true;
+        }
+        let game = running::find(&self.state.borrow().store.data.custom_exe);
+        let Some(game) = game else { return false };
+        self.state.borrow_mut().playing = true;
+        std::thread::spawn(move || {
+            game.wait();
+            with_ui(|ui| ui.game_closed());
+        });
+        true
+    }
+
+    /// Tells the user when something has to wait until the game is closed.
+    pub fn blocked_by_game(&self) -> bool {
+        let is_open = self.is_launching() || self.watch_open_game();
+        if is_open {
+            self.show_toast(Notice::Warning, |texts| texts.game_open);
+        }
+        is_open
+    }
+
+    pub fn open_join(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        // GTA San Andreas cannot be open twice.
+        if !self.is_launching() && self.blocked_by_game() {
+            return;
+        }
+        let mut state = self.state.borrow_mut();
+        if state.joining.as_ref().is_some_and(|joining| joining.launching) {
+            // It shows how that one is going.
+            window.set_join_open(true);
+            return;
+        }
+        let Some(index) = state.selected else { return };
+        let server = &state.servers[index];
+        let settings = state.store.data.server_settings(&server.key());
+        let game_dir = PathBuf::from(&state.store.data.game_dir);
+        let data = &state.store.data;
+        let mut join = Join {
+            address: server.key().into(),
+            omp: server.omp,
+            profile: chosen_profile(data),
+            progress: -1.0,
+            ..Default::default()
+        };
+        describe_server(&mut join, server);
+        if let Some(error) = missing(&game_dir, &window.global::<App>().get_texts()) {
+            join.error = error;
+            join.action = JoinAction::Browse;
+        }
+        let nickname = settings.and_then(|settings| settings.nickname.as_deref());
+        window.set_join_nickname(nickname.unwrap_or(data.nickname.trim()).into());
+        window.set_join_password(
+            state.passwords.get(&index).map(|password| password.into()).unwrap_or_default(),
+        );
+        window.set_join(join);
+        window.set_join_open(true);
+        state.joining = Some(Joining { server: index, launching: false });
+    }
+
+    /// The server answered while the window was open.
+    pub fn refresh_join(&self) {
+        let state = self.state.borrow();
+        let Some(joining) = &state.joining else { return };
+        let server = &state.servers[joining.server];
+        self.update_join(|join| describe_server(join, server));
+    }
+
+    fn launch(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let texts = window.global::<App>().get_texts();
+        let join = window.get_join();
+        let fail = |text: SharedString, action: JoinAction| {
+            self.update_join(|join| {
+                join.error = text;
+                join.action = action;
+            });
+        };
+
+        // It may have been opened after this window.
+        if !self.is_launching() && self.blocked_by_game() {
+            return;
+        }
+        // They replace files that the game loads.
+        if self.is_installing() {
+            return fail(texts.error_installing, JoinAction::None);
+        }
+        let (host, launch) = {
+            let mut state = self.state.borrow_mut();
+            let Some(joining) = &state.joining else { return };
+            if joining.launching {
+                return;
+            }
+            let index = joining.server;
+            let own_nickname = window.get_join_nickname();
+            let nickname = match own_nickname.trim() {
+                "" => state.store.data.nickname.trim().to_string(),
+                name => name.to_string(),
+            };
+            if nickname.is_empty() {
+                return fail(texts.error_nickname, JoinAction::None);
+            }
+            if !game::is_valid_nickname(&nickname) {
+                return fail(texts.error_nickname_invalid, JoinAction::None);
+            }
+            let game_dir = PathBuf::from(&state.store.data.game_dir);
+            if let Some(error) = missing(&game_dir, &texts) {
+                return fail(error, JoinAction::Browse);
+            }
+            let password =
+                if join.locked { window.get_join_password().to_string() } else { String::new() };
+            if !password.is_empty() {
+                state.passwords.insert(index, password.clone());
+            }
+            state.joining = Some(Joining { server: index, launching: true });
+            let server = &state.servers[index];
+            let launch = game::Launch {
+                nickname,
+                password,
+                ip: server.addr.map_or(Ipv4Addr::UNSPECIFIED, |addr| *addr.ip()),
+                port: server.port,
+                game_dir,
+                custom_exe: state.store.data.custom_exe.clone(),
+                data_dir: state.store.dir.clone(),
+                omp_client: true,
+                language: Language::from_code(&state.store.data.language),
+                skip_loading: state.store.data.skip_loading_screen,
+            };
+            (server.addr.is_none().then(|| server.host.clone()), launch)
+        };
+        self.update_join(|join| {
+            join.launching = true;
+            join.progress = -1.0;
+            join.error = SharedString::new();
+            join.action = JoinAction::None;
+        });
+        std::thread::spawn(move || {
+            let mut launch = launch;
+            let nickname = launch.nickname.clone();
+            let address = match host {
+                Some(host) => net::resolve(&host, launch.port).map(|addr| *addr.ip()),
+                None => Some(launch.ip),
+            };
+            let result = match address {
+                Some(ip) => {
+                    launch.ip = ip;
+                    let progress =
+                        |done| with_ui(move |ui| ui.update_join(|join| join.progress = done));
+                    game::launch(&launch, &progress).map_err(Failure::Launch)
+                }
+                None => Err(Failure::Address),
+            };
+            let (game, result) = match result {
+                Ok(game) => (Some(game), Ok(())),
+                Err(failure) => (None, Err(failure)),
+            };
+            with_ui(move |ui| ui.launched(&nickname, result));
+            if let Some(game) = game {
+                running::Running::from(game).wait();
+                with_ui(|ui| ui.game_closed());
+            }
+        });
+    }
+
+    fn launched(&self, nickname: &str, result: Result<(), Failure>) {
+        let Some(window) = self.window.upgrade() else { return };
+        self.update_join(|join| {
+            join.launching = false;
+            join.progress = -1.0;
+        });
+        let Some(server) = ({
+            let mut state = self.state.borrow_mut();
+            state.joining.as_mut().map(|joining| {
+                joining.launching = false;
+                joining.server
+            })
+        }) else {
+            return;
+        };
+        match result {
+            Ok(()) => {
+                window.set_join_open(false);
+                window.window().set_minimized(true);
+                {
+                    let mut state = self.state.borrow_mut();
+                    state.playing = true;
+                    state.recent.retain(|&index| index != server);
+                    state.recent.push(server);
+                    state.store.data.add_recent_nickname(nickname);
+                }
+                self.refresh_nicknames();
+                self.refresh_rows();
+                self.save_later();
+            }
+            Err(failure) => {
+                let (error, action) = describe(&failure, window.global::<App>().get_texts());
+                self.update_join(|join| {
+                    join.error = error;
+                    join.action = action;
+                });
+                window.set_join_open(true);
+            }
+        }
+    }
+
+    /// Comes back as it was before playing.
+    fn game_closed(&self) {
+        self.state.borrow_mut().playing = false;
+        self.bring_to_front();
+    }
+
+    /// Returns false when the game is not there.
+    pub fn set_game_dir(&self, dir: PathBuf) -> bool {
+        let Some(window) = self.window.upgrade() else { return false };
+        if !game::has_game(&dir) {
+            return false;
+        }
+        {
+            let mut state = self.state.borrow_mut();
+            state.store.data.use_game_dir(&dir);
+        }
+        window.set_dialog_error(SharedString::new());
+        self.profiles_changed();
+        let missing = missing(&dir, &window.global::<App>().get_texts());
+        let profile = chosen_profile(&self.state.borrow().store.data);
+        self.update_join(|join| {
+            join.profile = profile;
+            join.action = if missing.is_some() { JoinAction::Browse } else { JoinAction::None };
+            join.error = missing.unwrap_or_default();
+        });
+        true
+    }
+}
+
+/// Starts the game with the command line, without a window. Returns what to
+/// tell the user when it fails.
+pub fn launch_direct(direct: args::Direct, settings: &store::Data) -> Result<(), SharedString> {
+    let language = Language::from_code(&settings.language);
+    let texts = texts::load(language);
+    if let Some(game) = running::find("") {
+        if !game.is_leftover() {
+            return Err(texts.game_open);
+        }
+        game.wait();
+    }
+    let address = net::resolve(&direct.host, direct.port).ok_or(Failure::Address);
+    let result = address.and_then(|address| {
+        let launch = game::Launch {
+            nickname: direct.nickname,
+            password: direct.password,
+            ip: *address.ip(),
+            port: direct.port,
+            game_dir: direct.game_dir,
+            custom_exe: String::new(),
+            data_dir: store::data_dir(),
+            omp_client: direct.omp_client,
+            language,
+            skip_loading: settings.skip_loading_screen,
+        };
+        game::launch(&launch, &|_| ()).map(drop).map_err(Failure::Launch)
+    });
+    result.map_err(|failure| describe(&failure, texts).0)
+}
+
+fn describe(failure: &Failure, texts: Texts) -> (SharedString, JoinAction) {
+    let error = match failure {
+        Failure::Address => return (texts.error_address, JoinAction::None),
+        Failure::Launch(error) => error,
+    };
+    warn!("The game could not be started: {error}");
+    match error {
+        LauncherError::AccessDenied(_) => (texts.error_admin, JoinAction::Admin),
+        LauncherError::Network(_) => (texts.error_download, JoinAction::None),
+        LauncherError::NotFound(file) if file == SAMP_DLL => {
+            (texts.error_no_samp, JoinAction::Browse)
+        }
+        LauncherError::NotFound(_) => (texts.error_no_game, JoinAction::Browse),
+        LauncherError::Process(_) => (texts.error_closed, JoinAction::None),
+        _ => (texts.error_start, JoinAction::None),
+    }
+}
+
+/// Opens this same launcher asking for administrator permissions.
+pub fn run_as_admin() -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let exe: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
+    // This one is still open for a moment.
+    let arguments: Vec<u16> = args::NEW_INSTANCE.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: the texts end in zero and outlive the call.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            windows_sys::core::w!("runas"),
+            exe.as_ptr(),
+            arguments.as_ptr(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // Documented: more than 32 means that it started.
+    result as usize > 32
+}

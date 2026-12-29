@@ -1,0 +1,14 @@
+{
+  "name": "CLEO 4",
+  "author": "Seemann, Deji, Alien",
+  "website": "https://cleo.li",
+  "description": {
+    "es": "Permite usar scripts .cs en el juego.",
+    "pt": "Permite usar scripts .cs no jogo.",
+    "en": "Lets the game run .cs scripts."
+  },
+  "samp": ["0.3.7-R1", "0.3.7-R3-1", "0.3.7-R5", "0.3.DL"],
+  "requires": [],
+  "keep": ["cleo/cleo_config/"],
+  "detect": ["CLEO.asi"]
+}

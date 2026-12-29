@@ -1,0 +1,357 @@
+//! The mods to choose from: each one is a release of the repository of mods.
+//! The tag has its identifier and its version, like `cleo-4.4.4`, and its
+//! files are `mod.json`, the package (.zip) and the cover (.png or .jpg).
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use log::warn;
+use serde::Deserialize;
+
+use crate::errors::*;
+use crate::github::{self, Asset, Release};
+use crate::texts::Language;
+use crate::{net, packages, updates};
+
+const INFO_NAME: &str = "mod.json";
+const LIST_NAME: &str = "catalog.json";
+const MAX_INFO_SIZE: u64 = 64 * 1024;
+const MAX_COVER_SIZE: u64 = 8 * 1024 * 1024;
+const MAX_ID_LEN: usize = 40;
+/// Small files that are downloaded at the same time.
+const DOWNLOADS: usize = 6;
+/// A download that is older than this was not finished.
+const LEFT_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+
+#[derive(Clone)]
+pub struct Mod {
+    pub id: String,
+    pub version: String,
+    pub info: Info,
+    pub package: Asset,
+    cover: Option<Asset>,
+}
+
+/// Content of `mod.json`.
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Info {
+    pub name: String,
+    pub author: String,
+    pub website: String,
+    description: HashMap<String, String>,
+    /// Versions of SA-MP where it works. Empty when it does in all of them.
+    pub samp: Vec<String>,
+    /// Other mods that it needs.
+    pub requires: Vec<String>,
+    /// Files, or folders ending in `/`, that the user changes.
+    pub keep: Vec<String>,
+    /// Files that show that the game has it, even if something else put it.
+    pub detect: Vec<String>,
+}
+
+/// `sampfuncs-5.4.1-final` is the version `5.4.1-final` of `sampfuncs`.
+fn split_tag(tag: &str) -> Option<(&str, &str)> {
+    let numbers = tag.match_indices('-').map(|(index, _)| index);
+    let mut numbers =
+        numbers.filter(|index| tag[index + 1..].starts_with(|c: char| c.is_ascii_digit()));
+    let (id, version) = tag.split_at(numbers.next()?);
+    let is_valid = !id.is_empty()
+        && id.len() <= MAX_ID_LEN
+        && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'));
+    is_valid.then_some((id, &version[1..]))
+}
+
+/// Without line breaks or anything that is not text.
+fn clean(text: &str, max_len: usize) -> String {
+    let text: String = text.chars().filter(|c| !c.is_control()).take(max_len).collect();
+    text.trim().to_string()
+}
+
+impl Info {
+    fn parse(content: &[u8]) -> Result<Self> {
+        let invalid = LauncherError::InvalidInput;
+        // Some editors start the files with this mark.
+        let content = content.strip_prefix(b"\xef\xbb\xbf").unwrap_or(content);
+        let mut info: Self =
+            serde_json::from_slice(content).map_err(|error| invalid(error.to_string()))?;
+        info.name = clean(&info.name, 60);
+        info.author = clean(&info.author, 60);
+        info.website = net::website(&info.website).unwrap_or_default();
+        for text in info.description.values_mut() {
+            *text = updates::readable(text);
+        }
+        for version in &mut info.samp {
+            *version = clean(version, 20);
+        }
+        for path in &info.detect {
+            if packages::safe_path(path).is_none() {
+                return Err(invalid(format!("{path:?} is not allowed")));
+            }
+        }
+        if info.name.is_empty() {
+            return Err(invalid("it has no name".to_string()));
+        }
+        Ok(info)
+    }
+
+    /// In that language, or in one that it has.
+    pub fn description(&self, language: Language) -> &str {
+        let find = |code: &str| self.description.get(code).filter(|text| !text.is_empty());
+        let codes = [language.code(), "en", "es", "pt"];
+        codes.into_iter().find_map(find).map(String::as_str).unwrap_or_default()
+    }
+
+    pub fn works_with(&self, samp: &str) -> bool {
+        self.samp.is_empty() || self.samp.iter().any(|version| version.eq_ignore_ascii_case(samp))
+    }
+}
+
+/// The last mods that could be loaded are shown without a connection. `dir`
+/// has what was downloaded before.
+pub fn load(dir: &Path) -> Result<Vec<Mod>> {
+    let list = dir.join(LIST_NAME);
+    let releases = match github::releases(github::MODS) {
+        Ok(releases) => {
+            let saved = fs::create_dir_all(dir)
+                .and_then(|()| Ok(serde_json::to_vec(&releases)?))
+                .and_then(|content| fs::write(&list, content));
+            if let Err(error) = saved {
+                warn!("Could not save the list of mods: {error}");
+            }
+            releases
+        }
+        Err(error) => {
+            let saved = fs::read(&list).ok().and_then(|list| serde_json::from_slice(&list).ok());
+            let Some(saved) = saved else { return Err(error) };
+            warn!("Showing the last list of mods: {error}");
+            saved
+        }
+    };
+    let candidates = newest(&releases);
+    let mut mods = Vec::new();
+    for group in candidates.chunks(DOWNLOADS) {
+        let loaded: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> =
+                group.iter().map(|found| scope.spawn(move || found.load(dir))).collect();
+            threads.into_iter().map(|thread| thread.join()).collect()
+        });
+        for (candidate, result) in group.iter().zip(loaded) {
+            match result {
+                Ok(Ok(found)) => mods.push(found),
+                Ok(Err(error)) => warn!("{} was left out: {error}", candidate.release.tag_name),
+                Err(_) => warn!("{} was left out", candidate.release.tag_name),
+            }
+        }
+    }
+    mods.sort_by_key(|found| found.info.name.to_lowercase());
+    remove_unused(dir, &mods, &candidates);
+    Ok(mods)
+}
+
+struct Candidate<'a> {
+    id: &'a str,
+    version: &'a str,
+    release: &'a Release,
+}
+
+/// The last release of each mod.
+fn newest(releases: &[Release]) -> Vec<Candidate<'_>> {
+    let mut seen = HashSet::new();
+    let candidates = releases.iter().filter_map(|release| {
+        let (id, version) = split_tag(&release.tag_name)?;
+        seen.insert(id).then_some(Candidate { id, version, release })
+    });
+    candidates.collect()
+}
+
+impl Candidate<'_> {
+    fn load(&self, dir: &Path) -> Result<Mod> {
+        let missing = |name: &str| LauncherError::NotFound(name.to_string());
+        let info = self.release.asset(|name| name == INFO_NAME).ok_or(missing(INFO_NAME))?;
+        let package = self.release.asset(|name| name.ends_with(".zip")).ok_or(missing(".zip"))?;
+        if package.sha256().is_none() {
+            return Err(LauncherError::InvalidInput("it has no checksum".to_string()));
+        }
+        let content = fs::read(cached(dir, info, "json", MAX_INFO_SIZE)?)?;
+        let is_image = |name: &str| [".png", ".jpg", ".jpeg"].iter().any(|e| name.ends_with(e));
+        Ok(Mod {
+            id: self.id.to_string(),
+            version: clean(self.version, 20),
+            info: Info::parse(&content)?,
+            package: package.clone(),
+            cover: self.release.asset(is_image).cloned(),
+        })
+    }
+}
+
+/// The names have the checksum, so they tell which file it is.
+fn cache_name(asset: &Asset, extension: &str) -> Option<String> {
+    Some(format!("{}.{extension}", asset.sha256()?))
+}
+
+/// Path of a small file, which is only downloaded the first time.
+fn cached(dir: &Path, asset: &Asset, extension: &str, max_size: u64) -> Result<PathBuf> {
+    let name = cache_name(asset, extension).filter(|_| asset.size <= max_size);
+    let Some(name) = name else {
+        return Err(LauncherError::InvalidInput(format!("{} cannot be used", asset.name)));
+    };
+    let file = dir.join(name);
+    if !file.is_file() {
+        asset.download(github::MODS, &file, &|_| ())?;
+    }
+    Ok(file)
+}
+
+impl Mod {
+    pub fn cover(&self, dir: &Path) -> Result<Option<PathBuf>> {
+        let Some(asset) = &self.cover else { return Ok(None) };
+        cached(dir, asset, self.cover_extension(asset), MAX_COVER_SIZE).map(Some)
+    }
+
+    fn cover_extension(&self, asset: &Asset) -> &'static str {
+        if asset.name.to_lowercase().ends_with(".png") {
+            "png"
+        } else {
+            "jpg"
+        }
+    }
+
+    /// Downloads the package, which is not kept after installing it.
+    pub fn download(&self, dir: &Path, progress: &dyn Fn(f32)) -> Result<PathBuf> {
+        let Some(name) = cache_name(&self.package, "zip") else {
+            return Err(LauncherError::InvalidInput("it has no checksum".to_string()));
+        };
+        let file = dir.join(name);
+        self.package.download(github::MODS, &file, progress)?;
+        Ok(file)
+    }
+}
+
+/// Deletes the files of versions that are not in the catalog anymore.
+fn remove_unused(dir: &Path, mods: &[Mod], candidates: &[Candidate]) {
+    let mut used: HashSet<String> = HashSet::from([LIST_NAME.to_string()]);
+    let infos = candidates.iter().filter_map(|c| c.release.asset(|name| name == INFO_NAME));
+    used.extend(infos.filter_map(|asset| cache_name(asset, "json")));
+    for found in mods {
+        let cover = found.cover.as_ref();
+        used.extend(cover.and_then(|asset| cache_name(asset, found.cover_extension(asset))));
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // One of these may be in use, unless it was left there.
+        let is_download = name.ends_with(".zip") || name.ends_with(".download");
+        let age = entry.metadata().and_then(|file| file.modified()).map(|time| time.elapsed());
+        let is_recent = !matches!(age, Ok(Ok(age)) if age > LEFT_AFTER);
+        if !used.contains(&name) && !(is_download && is_recent) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// What has to be installed for a mod to work, itself the last. The error has
+/// the one that is not in the catalog.
+pub fn with_requirements<'a>(
+    mods: &'a [Mod],
+    installed: &HashSet<&str>,
+    id: &str,
+) -> std::result::Result<Vec<&'a Mod>, String> {
+    fn add<'a>(
+        mods: &'a [Mod],
+        installed: &HashSet<&str>,
+        id: &str,
+        visited: &mut HashSet<String>,
+        found: &mut Vec<&'a Mod>,
+    ) -> std::result::Result<(), String> {
+        // Two mods may need each other.
+        if !visited.insert(id.to_string()) {
+            return Ok(());
+        }
+        let wanted = mods.iter().find(|other| other.id == id).ok_or(id.to_string())?;
+        for required in &wanted.info.requires {
+            if !installed.contains(required.as_str()) {
+                add(mods, installed, required, visited, found)?;
+            }
+        }
+        found.push(wanted);
+        Ok(())
+    }
+    let mut found = Vec::new();
+    add(mods, installed, id, &mut HashSet::new(), &mut found)?;
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a_mod(id: &str, requires: &[&str]) -> Mod {
+        Mod {
+            id: id.to_string(),
+            version: "1".to_string(),
+            info: Info {
+                requires: requires.iter().map(|id| id.to_string()).collect(),
+                ..Default::default()
+            },
+            package: Asset::default(),
+            cover: None,
+        }
+    }
+
+    #[test]
+    fn tags_have_the_mod_and_its_version() {
+        assert_eq!(split_tag("cleo-4.4.4"), Some(("cleo", "4.4.4")));
+        assert_eq!(split_tag("sampfuncs-5.4.1-final"), Some(("sampfuncs", "5.4.1-final")));
+        assert_eq!(split_tag("fix-r3-1.0"), Some(("fix-r3", "1.0")));
+        for tag in ["v1.0", "cleo", "-1.0", "CLEO-4", "../a-1", "a b-1", "cleo-", ""] {
+            assert_eq!(split_tag(tag), None, "{tag}");
+        }
+    }
+
+    #[test]
+    fn only_the_last_release_of_each_mod_counts() {
+        let release = |tag: &str| Release { tag_name: tag.to_string(), ..Default::default() };
+        let releases = ["cleo-5.0", "moonloader-0.26", "cleo-4.4", "v1"].map(release);
+        let found: Vec<_> = newest(&releases).iter().map(|c| (c.id, c.version)).collect();
+        assert_eq!(found, [("cleo", "5.0"), ("moonloader", "0.26")]);
+    }
+
+    #[test]
+    fn reads_the_information_of_a_mod() {
+        let info = Info::parse(
+            "\u{feff}{\"name\": \" CLEO\\n4 \", \"website\": \"javascript:alert(1)\",
+              \"description\": {\"en\": \"Scripts\", \"es\": \"Programas\"},
+              \"samp\": [\"0.3.7-R1\"], \"detect\": [\"CLEO.asi\"], \"new\": 1}"
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!((info.name.as_str(), info.website.as_str()), ("CLEO4", ""));
+        assert_eq!(info.description(Language::Spanish), "Programas");
+        assert_eq!(info.description(Language::Portuguese), "Scripts");
+        assert!(info.works_with("0.3.7-r1") && !info.works_with("0.3.DL"));
+        assert!(Info::default().works_with("0.3.DL"));
+        assert!(Info::parse(b"{}").is_err());
+        assert!(Info::parse(br#"{"name": "a", "detect": ["../a"]}"#).is_err());
+    }
+
+    #[test]
+    fn installs_what_a_mod_needs_before_it() {
+        let mods = [
+            a_mod("sampfuncs", &["cleo"]),
+            a_mod("cleo", &["loader"]),
+            a_mod("loader", &["cleo"]),
+            a_mod("broken", &["nope"]),
+        ];
+        let ids = |installed: &[&str], id: &str| {
+            let installed = installed.iter().copied().collect();
+            with_requirements(&mods, &installed, id)
+                .map(|found| found.iter().map(|m| m.id.clone()).collect::<Vec<_>>())
+        };
+        assert_eq!(ids(&[], "sampfuncs").unwrap(), ["loader", "cleo", "sampfuncs"]);
+        assert_eq!(ids(&["cleo"], "sampfuncs").unwrap(), ["sampfuncs"]);
+        assert_eq!(ids(&[], "broken"), Err("nope".to_string()));
+    }
+}

@@ -1,0 +1,1056 @@
+export struct ServerRow {
+    hostname: string,
+    ping: string,
+    mode: string,
+    players: string,
+    max-players: string,
+    omp: bool,
+    locked: bool,
+    // Bars of the connection, from 4 (good) to 1 (bad). 0: offline, -1: not known yet
+    signal: int,
+}
+
+export struct Entry {
+    name: string,
+    value: string,
+}
+
+export struct Selected {
+    hostname: string,
+    address: string,
+    players: string,
+    language: string,
+    mode: string,
+    website: string,
+    omp: bool,
+    favorite: bool,
+    // Empty when the server does not have a valid one.
+    website-url: string,
+    discord-url: string,
+}
+
+// Lengths in pixels of the chart.
+export struct Connection {
+    // Like the one of ServerRow.
+    signal: int,
+    ping: string,
+    average: string,
+    jitter: string,
+    line: string,
+    area: string,
+    has-last: bool,
+    last-x: float,
+    last-y: float,
+    top: string,
+    middle: string,
+}
+
+export struct Choice {
+    name: string,
+    selected: bool,
+}
+
+// A copy of the game to play with.
+export struct ProfileRow {
+    title: string,
+    name: string,
+    path: string,
+    size: string,
+    samp: string,
+    has-samp: bool,
+    has-game: bool,
+    active: bool,
+}
+
+export struct Install {
+    profile: string,
+    current: string,
+    has-samp: bool,
+    versions: [Choice],
+    running: bool,
+    // Like the one of Join.
+    progress: float,
+    error: string,
+    needs-admin: bool,
+}
+
+// Something that the game or the mods need from Windows.
+export struct ComponentRow {
+    name: string,
+    detail: string,
+    installed: bool,
+    // The graphics driver is not installed from here.
+    is-driver: bool,
+}
+
+export struct Components {
+    // The game does not work well without them.
+    essentials: [ComponentRow],
+    for-mods: [ComponentRow],
+    // How many can be installed.
+    missing: int,
+    lacks-essential: bool,
+    running: bool,
+    // Like the one of Join.
+    progress: float,
+    error: string,
+}
+
+export struct Texts {
+    internet: string,
+    partners: string,
+    favorites: string,
+    recent: string,
+    profiles: string,
+    profile: string,
+    profiles-description: string,
+    profiles-empty: string,
+    profile-no-game: string,
+    add-profile: string,
+    add-profile-hint: string,
+    edit-profile: string,
+    edit: string,
+    profile-name: string,
+    profile-name-placeholder: string,
+    save: string,
+    remove-profile: string,
+    remove-profile-confirm: string,
+    use-profile: string,
+    in-use: string,
+    size: string,
+    measuring: string,
+    samp-version: string,
+    samp-missing: string,
+    samp-modified: string,
+    samp-unknown: string,
+    install-samp: string,
+    change-samp: string,
+    install-current: string,
+    install-choose: string,
+    install-replaces: string,
+    install: string,
+    installing: string,
+    game-open: string,
+    done-installed: string,
+    error-profile-exists: string,
+    error-install-admin: string,
+    error-install-in-use: string,
+    error-install-download: string,
+    error-install: string,
+    mods: string,
+    mods-of: string,
+    mods-no-game: string,
+    mods-loading: string,
+    mods-failed: string,
+    mods-empty: string,
+    mod-detected: string,
+    mod-damaged: string,
+    mod-outdated: string,
+    mod-unlisted: string,
+    mod-any-samp: string,
+    mod-works-with: string,
+    mod-incompatible: string,
+    mod-install-anyway: string,
+    mod-version: string,
+    mod-installed-version: string,
+    mod-author: string,
+    mod-requires: string,
+    mod-website: string,
+    mod-working: string,
+    repair: string,
+    update: string,
+    uninstall: string,
+    uninstall-confirm: string,
+    done-mod: string,
+    done-mods-updated: string,
+    done-mod-removed: string,
+    error-mod: string,
+    error-mod-in-use: string,
+    error-mod-download: string,
+    error-mod-requires: string,
+    error-mod-needed: string,
+    new-version: string,
+    new-version-hint: string,
+    not-now: string,
+    restart: string,
+    done-update: string,
+    error-update: string,
+    error-update-admin: string,
+    error-update-download: string,
+    components: string,
+    components-missing: string,
+    components-title: string,
+    components-description: string,
+    needed-to-play: string,
+    needed-by-samp: string,
+    needed-by-mods: string,
+    missing: string,
+    graphics-driver: string,
+    driver-missing: string,
+    find-driver: string,
+    installed: string,
+    install-missing: string,
+    nothing-missing: string,
+    done-components: string,
+    done-components-restart: string,
+    error-components: string,
+    error-components-denied: string,
+    error-components-download: string,
+    nickname: string,
+    search: string,
+    name: string,
+    ping: string,
+    average: string,
+    jitter: string,
+    no-answer: string,
+    mode: string,
+    players: string,
+    player: string,
+    score: string,
+    rule: string,
+    value: string,
+    select-for-players: string,
+    select-for-info: string,
+    copy: string,
+    add-favorite: string,
+    remove-favorite: string,
+    loading: string,
+    load-failed: string,
+    empty: string,
+    add-server: string,
+    add-server-description: string,
+    address-placeholder: string,
+    add: string,
+    play: string,
+    link-title: string,
+    filters: string,
+    only-omp: string,
+    only-samp: string,
+    only-with-players: string,
+    only-unlocked: string,
+    languages: string,
+    clear-filters: string,
+    settings: string,
+    tab-advanced: string,
+    tab-features: string,
+    tab-about: string,
+    game-dir: string,
+    custom-exe: string,
+    custom-exe-hint: string,
+    model-cache: string,
+    model-cache-hint: string,
+    links: string,
+    open-links: string,
+    skip-loading: string,
+    skip-loading-hint: string,
+    auto-update: string,
+    auto-update-hint: string,
+    auto-mods: string,
+    auto-mods-hint: string,
+    favorite-list: string,
+    favorite-list-hint: string,
+    export-favorites: string,
+    import-favorites: string,
+    about: string,
+    made-with: string,
+    made-by: string,
+    modified-with: string,
+    source-original: string,
+    source-modified: string,
+    copy-info: string,
+    move-up: string,
+    move-down: string,
+    clear-recent: string,
+    retry: string,
+    join-discord: string,
+    done-added: string,
+    done-already: string,
+    done-removed: string,
+    done-address-copied: string,
+    done-info-copied: string,
+    done-recent-cleared: string,
+    done-filters-cleared: string,
+    done-language: string,
+    done-custom-exe: string,
+    done-model-cache: string,
+    done-links-on: string,
+    done-links-off: string,
+    done-skip-loading-on: string,
+    done-skip-loading-off: string,
+    done-auto-update-on: string,
+    done-auto-update-off: string,
+    done-auto-mods-on: string,
+    done-auto-mods-off: string,
+    done-profile-added: string,
+    done-profile-saved: string,
+    done-profile-removed: string,
+    done-profile-used: string,
+    done-exported: string,
+    done-imported: string,
+    samp-servers: string,
+    omp-servers: string,
+    players-online: string,
+    error-invalid-address: string,
+    error-nothing-to-export: string,
+    error-export: string,
+    error-import: string,
+    error-model-cache: string,
+    error-links: string,
+    address: string,
+    password: string,
+    password-placeholder: string,
+    connect: string,
+    browse: string,
+    run-as-admin: string,
+    starting: string,
+    downloading: string,
+    error-nickname: string,
+    error-nickname-invalid: string,
+    error-no-game: string,
+    error-no-samp: string,
+    error-admin: string,
+    error-download: string,
+    error-address: string,
+    error-closed: string,
+    error-installing: string,
+    error-start: string,
+}
+
+// Unlisted: it was installed, but it is not in the catalog anymore.
+export enum ModState { absent, detected, installed, outdated, damaged, unlisted }
+
+export struct ModRow {
+    id: string,
+    name: string,
+    version: string,
+    // Empty when the launcher did not install it.
+    installed-version: string,
+    author: string,
+    website: string,
+    description: string,
+    // Versions where it works. Empty when it does in all of them.
+    samp: string,
+    // With the one of the game.
+    incompatible: bool,
+    requires: string,
+    size: string,
+    cover: image,
+    state: ModState,
+}
+
+export struct ModsStatus {
+    profile: string,
+    has-game: bool,
+    samp: string,
+    // How many installed mods have a new version.
+    updates: int,
+    is-loading: bool,
+    load-failed: bool,
+    // One of them is being changed.
+    busy: bool,
+    current: string,
+    // Like the one of Join.
+    progress: float,
+    error: string,
+    needs-admin: bool,
+}
+
+// A new version of the launcher. Without a name when there is none.
+export struct Update {
+    version: string,
+    notes: string,
+    running: bool,
+    // Like the one of Join.
+    progress: float,
+    // It is in its place, for the next time that the launcher opens.
+    ready: bool,
+    error: string,
+    needs-admin: bool,
+}
+
+export enum JoinAction { none, browse, admin }
+
+export struct Join {
+    hostname: string,
+    address: string,
+    players: string,
+    mode: string,
+    ping: string,
+    // Like the one of ServerRow.
+    signal: int,
+    omp: bool,
+    // Name of the one in use. Empty when there is nothing to choose from.
+    profile: string,
+    locked: bool,
+    launching: bool,
+    // Part of the download, from 0 to 1. Negative: nothing to download.
+    progress: float,
+    error: string,
+    action: JoinAction,
+}
+
+export enum Column { name, ping, mode, players }
+
+export global App {
+    in property <Texts> texts;
+    out property <image> logo-source: @image-url("logo.png");
+    out property <image> omp-source: @image-url("icons/omp.png");
+    out property <image> samp-source: @image-url("icons/samp.png");
+    in property <image> logo;
+    in property <image> logo-large;
+    in property <image> omp-icon;
+    in property <image> samp-icon;
+    in property <[string]> recent-nicknames;
+    in property <string> version;
+
+    // The last mouse press in the window, and how many there were.
+    in property <length> press-x;
+    in property <length> press-y;
+    in property <int> presses;
+    // How many times a press outside a field took its focus.
+    in-out property <int> fields-left;
+}
+
+// Sizes are the ones of the original UI
+// divided by its 1.15 scale.
+export global Theme {
+    out property <color> accent: #897AF1;
+    out property <color> background: #121116;
+    out property <color> text: #FAFAFA;
+    out property <color> text-dim: #FFFFFF40;
+    out property <color> icon: #FFFFFF60;
+    // Of the icon that joins a server.
+    out property <color> play: #5DCF49;
+    // Of the buttons to play and to add a server.
+    out property <color> green: #2D6A3A;
+    // Of what adds a server to the favorites.
+    out property <color> favorite: #EB4034;
+    out property <color> placeholder: #909090;
+    out property <color> item: #19181E;
+    out property <color> button: #272631;
+    out property <color> button-hover: #353342;
+    out property <color> input: #0D0C11;
+    out property <color> row: #2B2A34;
+    // Around the boxes.
+    out property <color> border: #2E2C36;
+    out property <length> row-height: 34px;
+    // Columns of the servers. The name has the rest.
+    out property <length> players-width: 108px;
+    out property <length> ping-width: 68px;
+    out property <length> box: 28px;
+    out property <length> radius: 4px;
+
+    // See `signal` in ServerRow.
+    public pure function signal-color(signal: int) -> color {
+        return signal == 4 ? #7af1aa : signal == 3 ? #d3e36b : signal == 2 ? #f5a04a : signal == 1 ? #eb4034 : #6c6c6c;
+    }
+}
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: 14.8px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// The icons are not all square, but they keep their proportions.
+export component Icon inherits Image {
+    in property <length> size;
+    in property <brush> color;
+
+    // Whole pixels, or the renderer scales them again without smoothing.
+    width: round(root.size * min(1, self.source.width / max(self.source.height, 1)) / 1phx) * 1phx;
+    height: round(root.size * min(1, self.source.height / max(self.source.width, 1)) / 1phx) * 1phx;
+    image-fit: fill;
+    colorize: root.color;
+}
+
+// Of a column.
+export component Title inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> text;
+    in property <color> color: Theme.text-dim;
+
+    spacing: 5px;
+
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            source: root.icon;
+            size: 14px;
+            color: root.color;
+        }
+    }
+
+    Label {
+        text: root.text;
+        color: root.color;
+        font-size: 14px;
+        font-weight: 600;
+    }
+}
+
+// Something to know, in its own box.
+export component Fact inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <string> value;
+    in property <color> value-color: Theme.text;
+
+    height: 54px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    VerticalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        alignment: center;
+        spacing: 4px;
+
+        Title {
+            icon: root.icon;
+            text: root.name;
+        }
+
+        Label {
+            min-width: 0;
+            text: root.value;
+            font-weight: 600;
+            color: root.value-color;
+        }
+    }
+}
+
+export component ErrorBox inherits Rectangle {
+    in property <string> text;
+
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: #5A2A2C;
+    background: #2A1518;
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 9px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: @image-url("icons/warning.svg");
+                size: 16px;
+                color: #ff7a70;
+            }
+        }
+
+        Label {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: #ff7a70;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component IconBox inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size;
+    in property <brush> icon-color;
+    in property <bool> clickable;
+    callback clicked;
+
+    width: Theme.box;
+    height: Theme.box;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    Icon {
+        source: root.icon;
+        size: root.icon-size;
+        color: root.icon-color;
+        opacity: touch.has-hover ? 0.8 : 1;
+    }
+
+    touch := TouchArea {
+        enabled: root.clickable;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Quality of the connection with a server.
+export component SignalBars inherits Rectangle {
+    in property <int> signal;
+    in property <color> lit: Theme.signal-color(root.signal);
+
+    width: Theme.box;
+    height: Theme.box;
+    border-radius: Theme.radius;
+    background: Theme.row.with-alpha(0.5);
+
+    for i in 4: Rectangle {
+        x: 5px + i * 5px;
+        y: 22px - self.height;
+        width: 3px;
+        height: 4px + i * 4px;
+        border-radius: 1px;
+        background: i < root.signal ? root.lit : Theme.button;
+    }
+}
+
+export component WindowButton inherits Rectangle {
+    in property <image> icon;
+    callback clicked;
+
+    width: 26px;
+    height: 26px;
+    border-radius: 2.6px;
+    background: touch.has-hover ? Theme.button : transparent;
+
+    Icon {
+        source: root.icon;
+        size: 15px;
+        color: Theme.text;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Tab inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> selected;
+    // There is something new in it.
+    in property <bool> notice;
+    callback clicked;
+
+    private property <color> tone: root.selected ? Theme.accent : Theme.text;
+
+    height: 30px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : touch.has-hover ? Theme.button-hover : Theme.border;
+    background: Theme.item;
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 9px;
+        opacity: root.selected ? 1 : 0.5;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                size: 18px;
+                color: root.tone;
+            }
+        }
+
+        Label {
+            text: root.label;
+            color: root.tone;
+            font-size: 15.7px;
+            font-weight: 600;
+        }
+    }
+
+    if root.notice: Rectangle {
+        x: parent.width - 9px;
+        y: 4px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.accent;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Field inherits Rectangle {
+    in property <string> placeholder;
+    in property <length> inset: 5px;
+    in property <InputType> input-type;
+    in-out property <string> text <=> input.text;
+    callback edited(string);
+    callback accepted;
+    callback left;
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    // Slint keeps the focus in the field when the click is on something else.
+    private property <int> presses: App.presses;
+    changed presses => {
+        if (input.has-focus
+            && (App.press-x < root.absolute-position.x || App.press-x >= root.absolute-position.x + root.width
+                || App.press-y < root.absolute-position.y || App.press-y >= root.absolute-position.y + root.height)) {
+            input.clear-focus();
+            App.fields-left += 1;
+        }
+    }
+
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
+    background: Theme.input;
+    clip: true;
+
+    Label {
+        x: root.inset;
+        width: parent.width - 2 * root.inset;
+        height: 100%;
+        text: root.placeholder;
+        color: Theme.text-dim;
+        visible: input.text == "";
+    }
+
+    input := TextInput {
+        x: root.inset;
+        width: parent.width - 2 * root.inset;
+        height: 100%;
+        color: Theme.text;
+        font-size: 14.8px;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.input-type;
+        accepted => { root.accepted(); }
+        changed has-focus => { if (!self.has-focus) { root.left(); } }
+        selection-background-color: Theme.button;
+        selection-foreground-color: Theme.text;
+        edited => { root.edited(self.text); }
+    }
+}
+
+export component ThinScrollBar inherits Rectangle {
+    in property <length> content;
+    in-out property <length> offset;
+    property <length> thumb-height: clamp(root.height * (root.height / max(root.content, 1px)), min(36px, root.height), root.height);
+    // How much the content moves for each pixel of the thumb.
+    property <float> ratio: max(root.content - root.height, 0px) / max(root.height - root.thumb-height, 1px);
+
+    width: 6px;
+    visible: root.content > root.height;
+    border-radius: self.width / 2;
+    background: Theme.item;
+
+    function scroll-to(offset: length) {
+        root.offset = clamp(offset, min(root.height - root.content, 0px), 0px);
+    }
+
+    thumb := Rectangle {
+        x: 0;
+        y: clamp(-root.offset / max(root.ratio, 0.001), 0px, root.height - self.height);
+        width: 100%;
+        height: root.thumb-height;
+        border-radius: self.width / 2;
+        background: touch.pressed ? #A09EAC : touch.has-hover ? #7B7988 : #4C4A59;
+    }
+
+    // Wider than the bar, to make it easier to grab.
+    touch := TouchArea {
+        x: -4px;
+        width: parent.width + 8px;
+        property <length> start-offset;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                // Outside the thumb: bring it here, and drag it from its middle.
+                if (self.mouse-y < thumb.y || self.mouse-y > thumb.y + thumb.height) {
+                    root.scroll-to(-(self.mouse-y - thumb.height / 2) * root.ratio);
+                }
+                self.start-offset = root.offset;
+            }
+        }
+        moved => {
+            root.scroll-to(self.start-offset - (self.mouse-y - self.pressed-y) * root.ratio);
+        }
+    }
+}
+
+export component TextButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> danger;
+    // For the main action.
+    in property <bool> main;
+    in property <color> text-color: Theme.text;
+    // Optional, before the text.
+    in property <image> icon;
+    property <length> icon-space: root.icon.width > 0 ? 24px : 0px;
+    callback clicked;
+
+    height: 33px;
+    // Never narrower than its text.
+    min-width: label.preferred-width + root.icon-space + 24px;
+    preferred-width: self.min-width;
+    border-radius: Theme.radius;
+    border-width: root.danger || root.main ? 0px : 1px;
+    border-color: Theme.border;
+    background: root.danger ? (touch.has-hover ? #b03a3a : #9a3030)
+        : root.main ? (touch.has-hover ? #37824A : Theme.green)
+        : touch.has-hover ? Theme.button-hover : Theme.button;
+
+    if root.icon-space > 0: Icon {
+        x: round((label.x + (label.width - label.preferred-width) / 2 - root.icon-space) / 1phx) * 1phx;
+        source: root.icon;
+        size: 17px;
+        color: root.text-color;
+        opacity: label.opacity;
+    }
+
+    label := Label {
+        x: 6px + root.icon-space / 2;
+        width: parent.width - 12px;
+        text: root.text;
+        color: root.text-color;
+        font-weight: 600;
+        horizontal-alignment: center;
+        opacity: root.enabled ? 1 : 0.4;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Shows how much of the download is done.
+export component InstallButton inherits Rectangle {
+    in property <string> text;
+    // While there is no download, or once it is done.
+    in property <string> working: App.texts.installing;
+    in property <bool> enabled;
+    in property <bool> running;
+    // Like the one of Join.
+    in property <float> progress;
+    in property <bool> main;
+    callback clicked;
+
+    height: 33px;
+    preferred-width: button.preferred-width;
+
+    button := TextButton {
+        width: 100%;
+        height: 100%;
+        main: root.main;
+        enabled: root.enabled && !root.running;
+        text: !root.running ? root.text
+            : root.progress < 0 || root.progress >= 1 ? root.working
+            : App.texts.downloading + " " + round(root.progress * 100) + " %";
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        visible: root.running && root.progress >= 0;
+        x: 0;
+        y: parent.height - self.height;
+        width: parent.width * clamp(root.progress, 0, 1);
+        height: 2px;
+        background: root.main ? Theme.play : Theme.accent;
+    }
+}
+
+export component PopupList inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current;
+    callback chosen(int);
+
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    VerticalLayout {
+        padding: 1px;
+        for item[i] in root.items: Rectangle {
+            height: 27px;
+            border-radius: Theme.radius;
+            background: item-touch.has-hover ? Theme.button : transparent;
+
+            Label {
+                x: 8px;
+                width: parent.width - 16px;
+                height: 100%;
+                text: item;
+                font-weight: i == root.current ? 600 : 400;
+            }
+
+            item-touch := TouchArea { clicked => { root.chosen(i); } }
+        }
+    }
+}
+
+// A field with a button to choose one of the last nicknames used.
+export component NicknameField inherits Rectangle {
+    in property <string> placeholder;
+    in property <length> inset: 5px;
+    in-out property <string> text <=> field.text;
+    callback edited(string);
+    callback accepted;
+
+    field := Field {
+        width: 100%;
+        height: 100%;
+        inset: root.inset;
+        placeholder: root.placeholder;
+        edited(text) => { root.edited(text); }
+        accepted => { root.accepted(); }
+    }
+
+    if App.recent-nicknames.length > 0: Rectangle {
+        // Inside the outline of the field.
+        x: parent.width - self.width - 1px;
+        width: 24px;
+        height: parent.height - 2px;
+        border-radius: Theme.radius;
+        background: Theme.input;
+
+        Path {
+            width: 10px;
+            height: 6px;
+            commands: "M 0 0 L 10 0 L 5 6 Z";
+            fill: arrow-touch.has-hover ? Theme.text : Theme.placeholder;
+        }
+
+        arrow-touch := TouchArea { clicked => { popup.show(); } }
+    }
+
+    popup := PopupWindow {
+        y: root.height + 2px;
+        width: root.width;
+        height: App.recent-nicknames.length * 27px + 2px;
+
+        PopupList {
+            items: App.recent-nicknames;
+            current: -1;
+            chosen(index) => {
+                root.text = App.recent-nicknames[index];
+                root.edited(root.text);
+            }
+        }
+    }
+}
+
+export component CheckBox inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    callback clicked;
+
+    height: 25px;
+    min-width: 0;
+    preferred-width: 24px + label.preferred-width;
+
+    Rectangle {
+        x: 0;
+        width: 16px;
+        height: 16px;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.placeholder : #5C596B;
+        background: root.checked ? Theme.accent : Theme.input;
+
+        if root.checked: Path {
+            width: 10px;
+            height: 8px;
+            viewbox-width: 10;
+            viewbox-height: 8;
+            commands: "M 1 4 L 4 7 L 9 1";
+            stroke: Theme.text;
+            stroke-width: 1.8px;
+        }
+    }
+
+    label := Label {
+        x: 24px;
+        width: parent.width - self.x;
+        height: 100%;
+        text: root.text;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// A window over the launcher. A click outside or Escape close it.
+export component Modal inherits Rectangle {
+    // It grows with the longest text, up to the maximum. Longer ones use more lines.
+    in property <length> box-width: 330px;
+    in property <length> box-max-width: 480px;
+    in property <string> title;
+    // Where the box starts. Centered unless it is set.
+    in property <length> box-y: (root.height - box.height) / 2;
+    // Off when a field takes the focus instead.
+    in property <bool> takes-focus: true;
+    callback close;
+    callback accepted;
+
+    background: #00000080;
+
+    // For its keys.
+    private property <int> fields-left: App.fields-left;
+    changed fields-left => { keys.focus(); }
+
+    TouchArea {
+        clicked => { root.close(); }
+        scroll-event(event) => { accept }
+    }
+
+    keys := FocusScope {
+        // Or the first click outside, after writing in a field, would not close it.
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.accepted();
+                return accept;
+            }
+            reject
+        }
+
+        box := Rectangle {
+            y: root.box-y;
+            width: min(clamp(content.preferred-width, root.box-width, max(root.box-width, root.box-max-width)), root.width - 40px);
+            height: content.preferred-height;
+            border-radius: 6px;
+            background: Theme.background;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: 15px;
+                spacing: 8px;
+
+                Label {
+                    height: 22px;
+                    text: root.title;
+                    font-size: 15.7px;
+                    font-weight: 600;
+                }
+
+                @children
+            }
+
+            WindowButton {
+                x: parent.width - self.width - 11px;
+                y: 13px;
+                icon: @image-url("icons/window_close.svg");
+                clicked => { root.close(); }
+            }
+        }
+    }
+
+    init => {
+        if (root.takes-focus) {
+            keys.focus();
+        }
+    }
+}
