@@ -2,7 +2,7 @@
 //! The tag has its identifier and its version, like `cleo-4.4.4`, and its
 //! files are `mod.json`, the package (.zip) and the cover (.png or .jpg).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -50,6 +50,9 @@ pub struct Info {
     pub keep: Vec<String>,
     /// Files that show that the game has it, even if something else put it.
     pub detect: Vec<String>,
+    /// For the mods that are different in each version of SA-MP: the folder of
+    /// the package that has the files for it.
+    pub variants: BTreeMap<String, String>,
 }
 
 /// `sampfuncs-5.4.1-final` is the version `5.4.1-final` of `sampfuncs`.
@@ -91,6 +94,16 @@ impl Info {
                 return Err(invalid(format!("{path:?} is not allowed")));
             }
         }
+        for folder in info.variants.values_mut() {
+            let path = folder.strip_suffix('/').unwrap_or(folder);
+            let Some(path) = packages::safe_path(path) else {
+                return Err(invalid(format!("{folder:?} is not allowed")));
+            };
+            *folder = path;
+        }
+        if info.samp.is_empty() {
+            info.samp = info.variants.keys().map(|version| clean(version, 20)).collect();
+        }
         if info.name.is_empty() {
             return Err(invalid("it has no name".to_string()));
         }
@@ -106,6 +119,18 @@ impl Info {
 
     pub fn works_with(&self, samp: &str) -> bool {
         self.samp.is_empty() || self.samp.iter().any(|version| version.eq_ignore_ascii_case(samp))
+    }
+
+    /// The folder of the package for that version of SA-MP, which is empty if
+    /// it is the same for all of them. `None` when there is nothing for it.
+    pub fn variant_for(&self, samp: Option<&str>) -> Option<&str> {
+        if self.variants.is_empty() {
+            return Some("");
+        }
+        let mut variants = self.variants.iter();
+        let found = variants
+            .find(|(version, _)| samp.is_some_and(|samp| version.eq_ignore_ascii_case(samp)))?;
+        Some(found.1)
     }
 }
 
@@ -335,6 +360,24 @@ mod tests {
         assert!(Info::default().works_with("0.3.DL"));
         assert!(Info::parse(b"{}").is_err());
         assert!(Info::parse(br#"{"name": "a", "detect": ["../a"]}"#).is_err());
+    }
+
+    #[test]
+    fn a_mod_can_be_different_in_each_samp() {
+        let info = Info::parse(
+            br#"{"name": "a", "variants": {"0.3.7-R1": "SA-MP 0.3.7-R1/", "0.3.DL": "dl"}}"#,
+        )
+        .unwrap();
+        assert_eq!(info.samp, ["0.3.7-R1", "0.3.DL"]);
+        assert_eq!(info.variant_for(Some("0.3.7-R1")), Some("SA-MP 0.3.7-R1"));
+        assert_eq!(info.variant_for(Some("0.3.dl")), Some("dl"));
+        assert_eq!(info.variant_for(Some("0.3.7-R4")), None);
+        assert_eq!(info.variant_for(None), None);
+        assert_eq!(Info::default().variant_for(None), Some(""));
+        for folder in ["", "/", "../a", "C:/a", "gta_sa.exe"] {
+            let info = format!(r#"{{"name": "a", "variants": {{"0.3.DL": "{folder}"}}}}"#);
+            assert!(Info::parse(info.as_bytes()).is_err(), "{folder}");
+        }
     }
 
     #[test]

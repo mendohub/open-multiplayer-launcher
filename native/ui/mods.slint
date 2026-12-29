@@ -33,6 +33,7 @@ component Badge inherits Rectangle {
         Label {
             text: root.fine ? App.texts.installed
                 : root.state == ModState.outdated ? App.texts.mod-outdated
+                : root.state == ModState.other-samp ? App.texts.mod-other-samp
                 : root.state == ModState.damaged ? App.texts.mod-damaged
                 : App.texts.mod-detected;
             font-size: 12.5px;
@@ -188,12 +189,12 @@ component ModCard inherits Rectangle {
                 // The same width as the other one.
                 preferred-width: 0;
                 main: root.mod.state != ModState.installed;
-                enabled: root.enabled;
+                enabled: root.enabled && !root.mod.unavailable;
                 running: root.is-current;
                 progress: root.status.progress;
                 working: root.has-files ? App.texts.mod-working : App.texts.installing;
                 text: root.confirm-install ? App.texts.mod-install-anyway
-                    : root.mod.state == ModState.outdated ? App.texts.update
+                    : root.mod.state == ModState.outdated || root.mod.state == ModState.other-samp ? App.texts.update
                     : root.has-files ? App.texts.repair
                     : App.texts.install;
                 clicked => { root.start-install(); }
@@ -394,7 +395,7 @@ export component ModWindow inherits Modal {
 
     if root.mod.incompatible: Label {
         min-width: 0;
-        text: App.texts.mod-incompatible;
+        text: root.mod.unavailable ? App.texts.mod-unavailable : App.texts.mod-incompatible;
         color: #f5a04a;
         font-size: 13px;
         wrap: word-wrap;

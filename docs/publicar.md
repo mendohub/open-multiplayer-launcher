@@ -49,6 +49,29 @@ Dentro del `.zip`, `CLEO.asi` tiene que estar en la raíz y no en una carpeta `C
 | `requires` | Identificadores de otros mods que necesita. Se instalan con él |
 | `keep` | Archivos de configuración, o carpetas terminadas en `/`, que no se reemplazan al reparar o actualizar |
 | `detect` | Archivos que indican que el juego ya lo tiene, aunque no lo instalara el launcher |
+| `variants` | Solo para mods que son distintos en cada versión de SA-MP. Está explicado abajo |
+
+### Mods distintos para cada versión de SA-MP
+
+Algunos mods, como SAMPFUNCS, traen un archivo para cada versión de SA-MP. Todos van en el mismo `.zip`, cada uno en su carpeta, y `variants` dice qué carpeta corresponde a cada versión:
+
+```json
+"variants": {
+  "0.3.7-R1": "SA-MP 0.3.7-R1",
+  "0.3.7-R5": "SA-MP 0.3.7-R5"
+}
+```
+
+- El launcher mira qué SA-MP tiene el perfil y pone en la carpeta del juego solo el contenido de esa carpeta. Lo que está fuera de ellas se instala siempre.
+- Si después cambia el SA-MP del perfil, el mod aparece como "Para otro SA-MP" y el botón **Actualizar** pone el que corresponde.
+- Si no hay carpeta para la versión del perfil, no se puede instalar.
+- No hace falta escribir `samp`: se usan las versiones de `variants`.
+
+### Mods para la carpeta `modloader`
+
+Dentro del `.zip` van en `modloader/Nombre_del_mod/`, y `mod.json` lleva `"requires": ["modloader"]`. Así se instala también Mod Loader si falta.
+
+Si dos mods traen el mismo archivo en la misma ruta, lo comparten: solo se borra al desinstalar el último que lo usa.
 
 ### Actualizar o retirar un mod
 

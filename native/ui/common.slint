@@ -150,6 +150,8 @@ export struct Texts {
     mod-any-samp: string,
     mod-works-with: string,
     mod-incompatible: string,
+    mod-unavailable: string,
+    mod-other-samp: string,
     mod-install-anyway: string,
     mod-version: string,
     mod-installed-version: string,
@@ -317,7 +319,8 @@ export struct Texts {
 }
 
 // Unlisted: it was installed, but it is not in the catalog anymore.
-export enum ModState { absent, detected, installed, outdated, damaged, unlisted }
+// Other-samp: it has files for each SA-MP, and the game has changed its own.
+export enum ModState { absent, detected, installed, outdated, other-samp, damaged, unlisted }
 
 export struct ModRow {
     id: string,
@@ -332,6 +335,8 @@ export struct ModRow {
     samp: string,
     // With the one of the game.
     incompatible: bool,
+    // There is nothing to install for that one.
+    unavailable: bool,
     requires: string,
     size: string,
     cover: image,

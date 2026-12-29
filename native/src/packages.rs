@@ -36,6 +36,8 @@ pub struct Installed {
     /// Of its package.
     pub sha256: String,
     pub requires: Vec<String>,
+    /// The folder of the package that was used, if it has one for each SA-MP.
+    pub variant: String,
     files: Vec<InstalledFile>,
 }
 
@@ -65,6 +67,10 @@ pub struct Package<'a> {
     pub requires: &'a [String],
     /// Files, or folders ending in `/`.
     pub keep: &'a [String],
+    /// Folder whose content goes to the game folder. Empty if there are none.
+    pub variant: &'a str,
+    /// All of those folders: the rest of them are left out.
+    pub variants: Vec<&'a str>,
     pub file: &'a Path,
 }
 
@@ -148,6 +154,19 @@ impl Manifest {
     fn take(&mut self, id: &str) -> Option<Installed> {
         let index = self.mods.iter().position(|installed| installed.id == id)?;
         Some(self.mods.remove(index))
+    }
+
+    /// A mod that is leaving had put its own version of a file that others also
+    /// have. It stays, so for them it is not one that is missing.
+    fn inherit(&mut self, game_dir: &Path, file: &InstalledFile) {
+        let is_there = fs::metadata(game_dir.join(&file.path)).is_ok_and(|f| f.len() == file.size);
+        let files = self.mods.iter_mut().flat_map(|installed| &mut installed.files);
+        let mut same: Vec<_> = files.filter(|other| is_same(&other.path, &file.path)).collect();
+        if is_there && same.iter().all(|other| other.size != file.size) {
+            for other in &mut same {
+                (other.size, other.sha256) = (file.size, file.sha256.clone());
+            }
+        }
     }
 
     fn owns(&self, path: &str) -> bool {
@@ -332,8 +351,16 @@ pub fn install(game_dir: &Path, package: &Package) -> Result<()> {
 }
 
 fn put_package(work: &mut Work, package: &Package, removed: &mut Vec<InstalledFile>) -> Result<()> {
-    let files = extract(package, &work.new_dir())?;
+    let mut files = extract(package, &work.new_dir())?;
     let previous = Manifest::load_or_new(work.game_dir)?;
+    // The settings that are already there stay, so what tells if the user
+    // changed them is how they were when they were put.
+    for file in files.iter_mut().filter(|file| file.keep && work.target(&file.path).exists()) {
+        let mut known = previous.mods.iter().flat_map(|installed| &installed.files);
+        if let Some(known) = known.find(|known| is_same(&known.path, &file.path)) {
+            (file.size, file.sha256) = (known.size, known.sha256.clone());
+        }
+    }
     let mut others = previous.clone();
     let old = others.take(package.id).unwrap_or_default();
     let new = Installed {
@@ -342,6 +369,7 @@ fn put_package(work: &mut Work, package: &Package, removed: &mut Vec<InstalledFi
         version: package.version.to_string(),
         sha256: package.sha256.to_string(),
         requires: package.requires.to_vec(),
+        variant: package.variant.to_string(),
         files,
     };
     *removed = old.files.iter().filter(|file| !new.has(&file.path)).cloned().collect();
@@ -371,11 +399,25 @@ pub fn uninstall(game_dir: &Path, id: &str) -> Result<()> {
         let Some(old) = others.take(id) else { return Ok(()) };
         removed = old.files;
         removed.iter().try_for_each(|file| work.remove(file, &others))?;
+        removed.iter().for_each(|file| others.inherit(game_dir, file));
         others.save(game_dir)
     })();
     work.finish(result, &removed)?;
     info!("Uninstalled {id} from {}", game_dir.display());
     Ok(())
+}
+
+/// The path in the game folder. `None` when the file is for another SA-MP.
+fn without_variant<'a>(path: &'a str, package: &Package) -> Option<&'a str> {
+    let inside = |folder: &str| {
+        let (start, rest) = path.split_at_checked(folder.len())?;
+        rest.strip_prefix('/').filter(|_| !folder.is_empty() && is_same(start, folder))
+    };
+    match inside(package.variant) {
+        Some(rest) => Some(rest),
+        None if package.variants.iter().any(|folder| inside(folder).is_some()) => None,
+        None => Some(path),
+    }
 }
 
 fn extract(package: &Package, dir: &Path) -> Result<Vec<InstalledFile>> {
@@ -394,6 +436,14 @@ fn extract(package: &Package, dir: &Path) -> Result<Vec<InstalledFile>> {
             continue;
         }
         let path = safe_path(entry.name()).filter(|_| !entry.is_symlink());
+        let path = match path {
+            // What is left of the path has to be safe too.
+            Some(path) => match without_variant(&path, package) {
+                Some(path) => safe_path(path),
+                None => continue,
+            },
+            None => None,
+        };
         let Some(path) = path.filter(|path| names.insert(path.to_lowercase())) else {
             return Err(invalid(format!("{:?} is not allowed", entry.name())));
         };
@@ -495,6 +545,16 @@ mod tests {
         }
 
         fn install(&self, id: &str, version: &str, files: &[(&str, &str)]) -> Result<()> {
+            self.install_variant(id, version, files, "")
+        }
+
+        fn install_variant(
+            &self,
+            id: &str,
+            version: &str,
+            files: &[(&str, &str)],
+            variant: &str,
+        ) -> Result<()> {
             let file = self.0.join("package.zip");
             let mut zip = zip::ZipWriter::new(File::create(&file).unwrap());
             for (name, content) in files {
@@ -511,6 +571,8 @@ mod tests {
                 sha256: version,
                 requires: &[],
                 keep: &keep,
+                variant,
+                variants: if variant.is_empty() { Vec::new() } else { vec!["SA-MP R1", "R5"] },
                 file: &file,
             };
             install(&self.dir(), &package)
@@ -584,6 +646,16 @@ mod tests {
         // The settings of the user stay.
         uninstall(&game.dir(), "m").unwrap();
         game.has(&[("a.asi", "before"), ("cleo/cleo.ini", "changed")]);
+
+        // Unless they are the ones of a mod, even if it is from another version.
+        fs::remove_file(game.dir().join("cleo/cleo.ini")).unwrap();
+        game.install("m", "1", &first).unwrap();
+        game.install("m", "2", &second).unwrap();
+        game.install("other", "1", &[("cleo/cleo.ini", "default 3")]).unwrap();
+        uninstall(&game.dir(), "m").unwrap();
+        game.has(&[("a.asi", "before"), ("cleo/cleo.ini", "default")]);
+        uninstall(&game.dir(), "other").unwrap();
+        game.has(&[("a.asi", "before")]);
     }
 
     #[test]
@@ -593,12 +665,42 @@ mod tests {
         game.install("cleo", "1", &[("vorbisFile.dll", "loader"), ("CLEO.asi", "c")]).unwrap();
         game.install("moon", "1", &[("VorbisFile.dll", "loader 2"), ("Moon.asi", "m")]).unwrap();
         assert_eq!(game.complete(), [true, true]);
+        // The version of the one that leaves is still good for the other.
+        uninstall(&game.dir(), "moon").unwrap();
+        assert_eq!(game.complete(), [true]);
+        assert_eq!(fs::read(game.dir().join("vorbisFile.dll")).unwrap(), b"loader 2");
+        fs::write(game.dir().join("vorbisFile.dll"), "broken").unwrap();
+        assert_eq!(game.complete(), [false]);
+        game.install("cleo", "1", &[("vorbisFile.dll", "loader"), ("CLEO.asi", "c")]).unwrap();
+        game.install("moon", "1", &[("VorbisFile.dll", "loader 2"), ("Moon.asi", "m")]).unwrap();
         uninstall(&game.dir(), "cleo").unwrap();
         assert_eq!(game.complete(), [true]);
         assert_eq!(fs::read(game.dir().join("vorbisFile.dll")).unwrap(), b"loader 2");
         uninstall(&game.dir(), "moon").unwrap();
         assert_eq!(fs::read(game.dir().join("vorbisFile.dll")).unwrap(), b"original");
         assert_eq!(game.files().len(), 2);
+    }
+
+    #[test]
+    fn only_the_files_for_that_samp_are_installed() {
+        let game = Game::new("variants");
+        let files =
+            [("SA-MP R1/S.asi", "r1"), ("SA-MP R1/r1.txt", "1"), ("r5/S.asi", "r5"), ("a", "a")];
+        game.install_variant("s", "1", &files, "SA-MP R1").unwrap();
+        game.has(&[("S.asi", "r1"), ("r1.txt", "1"), ("a", "a")]);
+        assert_eq!(installed(&game.dir())[0].0.variant, "SA-MP R1");
+
+        // The SA-MP of the game was changed.
+        game.install_variant("s", "1", &files, "R5").unwrap();
+        game.has(&[("S.asi", "r5"), ("a", "a")]);
+        assert_eq!(installed(&game.dir())[0].0.variant, "R5");
+
+        for name in ["gta_sa.exe", "samp.dll", "omp-launcher-mods.json"] {
+            let path = format!("R5/{name}");
+            assert!(game.install_variant("s", "2", &[(&path, "x")], "R5").is_err());
+        }
+        uninstall(&game.dir(), "s").unwrap();
+        game.has(&[]);
     }
 
     #[test]

@@ -39,7 +39,7 @@ pub struct Mods {
     cover_size: (u32, u32),
     /// Only the last covers that were asked for are used.
     covers_request: u32,
-    /// Automatic updates that were already tried, by their checksum.
+    /// Automatic updates that were already tried.
     tried: HashSet<String>,
 }
 
@@ -61,12 +61,7 @@ impl Game {
             let files = &found.info.detect;
             !files.is_empty() && files.iter().all(|file| dir.join(file).exists())
         };
-        let samp = match samp::installed(&dir) {
-            samp::Installed::Original(index) | samp::Installed::Modified(index) => {
-                Some(VERSIONS[index].name)
-            }
-            _ => None,
-        };
+        let samp = samp_of(&dir);
         let exists = game::has_game(&dir);
         Self {
             exists,
@@ -89,11 +84,31 @@ impl Game {
     }
 }
 
+/// The version of SA-MP of a game. `None` when it is not known.
+fn samp_of(game_dir: &Path) -> Option<&'static str> {
+    match samp::installed(game_dir) {
+        samp::Installed::Original(index) | samp::Installed::Modified(index) => {
+            Some(VERSIONS[index].name)
+        }
+        _ => None,
+    }
+}
+
 impl Mods {
+    /// There is another package, which has something for the SA-MP of the game.
     fn is_outdated(&self, found: &Mod) -> bool {
-        self.game
-            .find(&found.id)
-            .is_some_and(|(installed, _)| found.package.sha256() != Some(&installed.sha256))
+        found.info.variant_for(self.game.samp).is_some()
+            && self
+                .game
+                .find(&found.id)
+                .is_some_and(|(installed, _)| found.package.sha256() != Some(&installed.sha256))
+    }
+
+    /// The SA-MP of the game was changed after installing it.
+    fn is_for_other_samp(&self, found: &Mod) -> bool {
+        let variant = found.info.variant_for(self.game.samp);
+        let installed = self.game.find(&found.id);
+        installed.is_some_and(|(installed, _)| variant.is_some_and(|v| v != installed.variant))
     }
 
     fn name_of<'a>(&'a self, id: &'a str) -> &'a str {
@@ -107,10 +122,13 @@ impl Mods {
             let state = match installed {
                 Some((_, false)) => ModState::Damaged,
                 Some(_) if self.is_outdated(found) => ModState::Outdated,
+                Some(_) if self.is_for_other_samp(found) => ModState::OtherSamp,
                 Some(_) => ModState::Installed,
                 None if self.game.detected.contains(&found.id) => ModState::Detected,
                 None => ModState::Absent,
             };
+            let is_available = found.info.variant_for(self.game.samp).is_some();
+            let works = |samp| found.info.works_with(samp);
             let requires: Vec<_> = found.info.requires.iter().map(|id| self.name_of(id)).collect();
             ModRow {
                 id: found.id.as_str().into(),
@@ -123,7 +141,8 @@ impl Mods {
                 website: found.info.website.as_str().into(),
                 description: found.info.description(language).into(),
                 samp: found.info.samp.join(", ").into(),
-                incompatible: self.game.samp.is_some_and(|samp| !found.info.works_with(samp)),
+                incompatible: !is_available || self.game.samp.is_some_and(|samp| !works(samp)),
+                unavailable: !is_available,
                 requires: requires.join(", ").into(),
                 size: format_size(found.package.size, language).into(),
                 cover: self.covers.get(&found.id).cloned().unwrap_or_default(),
@@ -318,7 +337,9 @@ impl Ui {
         if let Some(row) = rows.iter().find(is_shown) {
             window.set_shown_mod(row.clone());
         }
-        let updates = rows.iter().filter(|row| row.state == ModState::Outdated).count();
+        let has_update =
+            |row: &&ModRow| matches!(row.state, ModState::Outdated | ModState::OtherSamp);
+        let updates = rows.iter().filter(has_update).count();
         if is_same_list {
             for (index, row) in rows.into_iter().enumerate() {
                 if self.mods.row_data(index).as_ref() != Some(&row) {
@@ -400,14 +421,18 @@ impl Ui {
         if self.mods_blocked() {
             return;
         }
-        let wanted = {
+        let (wanted, samp) = {
             let mods = &self.state.borrow().mods;
             let installed =
                 mods.game.installed.iter().map(|(installed, _)| installed.id.as_str()).collect();
             let wanted = catalog::with_requirements(&mods.catalog, &installed, id);
-            wanted.map(|wanted| wanted.into_iter().cloned().collect::<Vec<_>>())
+            let wanted = wanted.map(|wanted| wanted.into_iter().cloned().collect::<Vec<_>>());
+            (wanted, mods.game.samp)
         };
         match wanted {
+            Ok(wanted) if wanted.iter().any(|m| m.info.variant_for(samp).is_none()) => {
+                self.show_mods_error(false, |texts| texts.mod_unavailable);
+            }
             Ok(wanted) => self.put_mods(id, wanted, false),
             Err(missing) => {
                 warn!("{id} needs {missing}, which is not in the catalog");
@@ -427,8 +452,8 @@ impl Ui {
             let mods = &mut state.mods;
             let outdated = mods.catalog.iter().filter(|found| {
                 let is_known = found.info.requires.iter().all(|id| mods.game.find(id).is_some());
-                let sha256 = found.package.sha256().unwrap_or_default();
-                mods.is_outdated(found) && is_known && !mods.tried.contains(sha256)
+                let is_wanted = mods.is_outdated(found) || mods.is_for_other_samp(found);
+                is_wanted && is_known && !mods.tried.contains(&attempt(found, mods.game.samp))
             });
             outdated.cloned().collect()
         };
@@ -440,9 +465,11 @@ impl Ui {
         {
             return;
         }
-        let checksums = wanted.iter().filter_map(|found| found.package.sha256());
-        let checksums: Vec<_> = checksums.map(str::to_string).collect();
-        self.state.borrow_mut().mods.tried.extend(checksums);
+        {
+            let mods = &mut self.state.borrow_mut().mods;
+            let attempts = wanted.iter().map(|found| attempt(found, mods.game.samp));
+            mods.tried.extend(attempts);
+        }
         self.put_mods("", wanted, true);
     }
 
@@ -540,7 +567,17 @@ impl Ui {
     }
 }
 
+/// Tells apart the automatic updates: the package, and what is used of it.
+fn attempt(found: &Mod, samp: Option<&str>) -> String {
+    let variant = found.info.variant_for(samp).unwrap_or_default();
+    format!("{} {variant}", found.package.sha256().unwrap_or_default())
+}
+
 fn put(found: &Mod, dir: &Path, game_dir: &Path, progress: &dyn Fn(f32)) -> Result<()> {
+    // It is looked at now, because it may have changed since the last time.
+    let Some(variant) = found.info.variant_for(samp_of(game_dir)) else {
+        return Err(LauncherError::InvalidInput(format!("{} has no files for it", found.id)));
+    };
     let file = found.download(dir, progress)?;
     progress(1.0);
     let package = Package {
@@ -550,6 +587,8 @@ fn put(found: &Mod, dir: &Path, game_dir: &Path, progress: &dyn Fn(f32)) -> Resu
         sha256: found.package.sha256().unwrap_or_default(),
         requires: &found.info.requires,
         keep: &found.info.keep,
+        variant,
+        variants: found.info.variants.values().map(String::as_str).collect(),
         file: &file,
     };
     let result = packages::install(game_dir, &package);
