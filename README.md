@@ -4,8 +4,6 @@ A portable and lightweight launcher for SA-MP and open.mp servers, based on the 
 
 > **This is a modified version, made by mendo4fun, and not an official open.mp release.** It keeps the name, logos and icons of the original launcher because the additional conditions of its [`LICENSE`](./LICENSE) only allow modified versions to be distributed that way. Do not rename or rebrand it without written permission from the open.mp project.
 
-<a href="https://slint.dev"><img alt="#MadeWithSlint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" height="110"></a>
-
 ## Upstream project
 
 - **Original repository:** https://github.com/openmultiplayer/launcher
@@ -103,10 +101,16 @@ During development, from `native/`:
     └── vendor/             # Slint software renderer, with patches for sharper text
 ```
 
-The interface uses [Slint](https://slint.dev) under its royalty-free license, which requires showing the badge at the top of this page on a public webpage when the launcher is distributed. The font is [Montserrat](https://github.com/JulietaUla/Montserrat), under the [SIL Open Font License](./native/ui/fonts/OFL.txt).
+The font is [Montserrat](https://github.com/JulietaUla/Montserrat), under the [SIL Open Font License](./native/ui/fonts/OFL.txt).
 
 ## License and attribution
 
 The original code is distributed under the terms specified in [`LICENSE`](./LICENSE), which includes MPL-2.0 and additional conditions concerning trademarks and branding. Do not remove or modify inherited copyright, license, or attribution notices.
 
 To browse the original code, its history, and the work of the open.mp team, visit the [upstream repository](https://github.com/openmultiplayer/launcher).
+
+## Made with Slint
+
+The interface uses [Slint](https://slint.dev) under its royalty-free license, which requires showing this badge on a public webpage when the launcher is distributed.
+
+<a href="https://slint.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-dark.svg"><img alt="#MadeWithSlint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-light.svg" height="97"></picture></a>
