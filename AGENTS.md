@@ -65,7 +65,8 @@ Do not remove a compatibility path, command, module, or validation merely becaus
 - The software renderer scales images without smoothing: icons need square view boxes and whole pixel sizes.
 - Text is smoothed in gray, never with colored edges (ClearType).
 - Clean up timers and avoid work while the window is minimized: low memory and CPU use is a goal of the project.
-- `README.md` must keep the `#MadeWithSlint` badge. The royalty-free license of Slint requires it on a public webpage, easy to find, from the moment the launcher is distributed. Without that page, `AboutSlint` has to go back to the About screen.
+- `README.md` (Spanish, the default) and `README.en.md` (English) have the same content: update both. Their images are in `docs/images/`, one folder per language.
+- Both must keep the `#MadeWithSlint` badge. The royalty-free license of Slint requires it on a public webpage, easy to find, from the moment the launcher is distributed. Without that page, `AboutSlint` has to go back to the About screen.
 - Do not add dependencies for tasks that can be handled clearly with the existing tools.
 - Preserve the naming, formatting, and file structure used by the file you are modifying.
 

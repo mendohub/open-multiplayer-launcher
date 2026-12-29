@@ -1,116 +1,242 @@
+<div align="center">
+
+<img src="./docs/images/logo.png" alt="Open Multiplayer" width="120">
+
 # Open Multiplayer Launcher
 
-A portable and lightweight launcher for SA-MP and open.mp servers, based on the [open.mp launcher](https://github.com/openmultiplayer/launcher). Its interface has been rewritten: it is now a single portable executable, without a webview. An installer is optional. It needs Windows 10 or later.
+**Un launcher portable, rápido y liviano para jugar en servidores de SA-MP y open.mp**
 
-> **This is a modified version, made by mendo4fun, and not an official open.mp release.** It keeps the name, logos and icons of the original launcher because the additional conditions of its [`LICENSE`](./LICENSE) only allow modified versions to be distributed that way. Do not rename or rebrand it without written permission from the open.mp project.
+**Español** · [English](./README.en.md)
 
-## Upstream project
+[![Compilación](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=compilaci%C3%B3n)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
+![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%7C%2011-897AF1?style=flat-square)
+![Rust](https://img.shields.io/badge/hecho%20con-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
+![Portable](https://img.shields.io/badge/portable-13%20MB-897AF1?style=flat-square)
+[![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
 
-- **Original repository:** https://github.com/openmultiplayer/launcher
-- **Organization:** [openmultiplayer](https://github.com/openmultiplayer)
+[**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases) · [Funciones](#funciones) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
 
-This fork is not an official open.mp release and does not imply endorsement by or affiliation with the original team. The history of the original code, with everyone who wrote it, is in that repository.
+<img src="./docs/images/es/servers.png" alt="Lista de servidores, con los jugadores, las reglas y el ping del servidor elegido" width="900">
 
-## Features
+</div>
 
-- Public server list with search, order and filters, partners of open.mp, favorites, recently joined servers and servers added by address.
-- Ping, players and rules of the selected server.
-- Starts GTA San Andreas with the SA-MP installed in its folder.
-- While you play, it waits as an icon next to the clock, without using the network, and comes back as it was when the game closes. Until then, it does not let you start another game or change profiles, SA-MP, the components, the model cache folder or the name of the executable. It also notices a game that was already open. If the game closes its window but stays in memory for 10 seconds, the launcher closes it.
-- Profiles: several copies of the game, each with its name, size and SA-MP version, which can be installed or replaced (0.3.7-R1, R3-1, R5 or 0.3.DL).
-- Tells whether Windows is missing something that the game, SA-MP or the mods need (DirectX 9, Visual C++ x86 and x64, the graphics driver), and installs DirectX and Visual C++.
-- Mods: a catalog with their cover, information and compatible SA-MP versions, to install, repair, update and uninstall them in the game of the active profile. Uninstalling a mod brings back the files that it replaced.
-- Tells when there is a new version of the launcher or of an installed mod. Nothing is updated without asking, unless it is turned on in Settings > Features.
-- English, Spanish and Portuguese.
-- `samp://` and `omp://` links, once they are enabled in Settings > Advanced.
-- Imports the settings and favorites of the original launcher and the nickname and game folder of SA-MP the first time.
+> [!IMPORTANT]
+> **Esta es una versión modificada, hecha por mendo4fun, y no una versión oficial de open.mp.** Parte del [launcher de open.mp](https://github.com/openmultiplayer/launcher) y conserva su nombre, sus logos y sus iconos porque su [licencia](./LICENSE) solo permite distribuir versiones modificadas de esa manera. No está afiliada al equipo original ni cuenta con su respaldo.
 
-## Portable
+## Funciones
 
-Nothing has to be installed: `omp-launcher.exe` can be copied anywhere. It keeps next to itself:
+<table>
+<tr>
+<td width="33%" valign="top">
+<img src="./docs/images/icons/players.svg" width="28" alt=""><br>
+<b>Todos los servidores</b><br>
+Búsqueda, orden y filtros, socios de open.mp, favoritos, recientes y servidores agregados por dirección.
+</td>
+<td width="33%" valign="top">
+<img src="./docs/images/icons/ping.svg" width="28" alt=""><br>
+<b>Ping en vivo</b><br>
+Gráfico, promedio y variación del servidor elegido, con sus jugadores y sus reglas.
+</td>
+<td width="33%" valign="top">
+<img src="./docs/images/icons/profiles.svg" width="28" alt=""><br>
+<b>Perfiles</b><br>
+Varias copias del juego, cada una con su versión de SA-MP y sus mods.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="./docs/images/icons/mods.svg" width="28" alt=""><br>
+<b>Catálogo de mods</b><br>
+Instala, repara, actualiza y desinstala con un clic.
+</td>
+<td valign="top">
+<img src="./docs/images/icons/features.svg" width="28" alt=""><br>
+<b>Un solo archivo</b><br>
+Un ejecutable portable, sin navegador integrado y sin nada que instalar.
+</td>
+<td valign="top">
+<img src="./docs/images/icons/update.svg" width="28" alt=""><br>
+<b>Tú decides</b><br>
+Avisa si hay versiones nuevas, pero no actualiza nada sin preguntar. Sin telemetría.
+</td>
+</tr>
+</table>
 
-| File | Content |
+Además:
+
+- **Mientras juegas** espera como un icono junto al reloj, sin usar la red, y vuelve cuando cierras el juego. Si el juego se queda colgado al cerrarse, lo termina.
+- **Enlaces** `samp://` y `omp://`, si los activas en Ajustes > Avanzado.
+- **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.
+- **Tres idiomas:** español, inglés y portugués.
+
+## Descargar
+
+1. Descarga `omp-launcher.exe` desde [Releases](https://github.com/mendohub/open-multiplayer-launcher/releases).
+2. Ponlo en la carpeta que quieras y ábrelo.
+3. Elige la carpeta de tu GTA San Andreas y conéctate a un servidor.
+
+Necesitas Windows 10 o posterior y tu propia copia de GTA San Andreas. SA-MP lo puede instalar el launcher.
+
+## Un vistazo
+
+### Conéctate y elige tu versión de SA-MP
+
+<table>
+<tr>
+<td width="46%"><img src="./docs/images/es/connect.png" alt="Ventana para conectarse a un servidor"></td>
+<td width="54%"><img src="./docs/images/es/samp.png" alt="Ventana para cambiar la versión de SA-MP"></td>
+</tr>
+<tr>
+<td align="center">Los datos del servidor antes de entrar</td>
+<td align="center">0.3.7-R1, R3-1, R5 o 0.3.DL</td>
+</tr>
+</table>
+
+### Perfiles
+
+Ten una copia del juego para cada cosa y cambia de una a otra con un botón. El launcher también revisa si a Windows le falta algo que necesiten el juego, SA-MP o los mods (DirectX 9, Visual C++ o el controlador gráfico), e instala DirectX y Visual C++.
+
+<div align="center">
+<img src="./docs/images/es/profiles.png" alt="Pestaña Perfiles, con tres copias del juego" width="850">
+</div>
+
+### Mods
+
+Cada mod muestra su portada, su información y las versiones de SA-MP compatibles. Si necesita otro, se instalan los dos. Al desinstalarlo, vuelven los archivos del juego que había reemplazado.
+
+<div align="center">
+<img src="./docs/images/es/mods.png" alt="Pestaña Mods, con el catálogo" width="850">
+<br><sub>Catálogo de ejemplo. Los mods disponibles son los publicados en <a href="https://github.com/mendohub/open-multiplayer-launcher-mods">open-multiplayer-launcher-mods</a>.</sub>
+</div>
+
+### A tu manera
+
+Salta la pantalla de carga del juego, o deja que el launcher y los mods se actualicen solos. Las tres opciones vienen apagadas.
+
+<div align="center">
+<img src="./docs/images/es/settings.png" alt="Ajustes, sección Funciones" width="850">
+</div>
+
+## Preguntas frecuentes
+
+<details>
+<summary><b>¿Qué archivos crea?</b></summary>
+<br>
+
+Todo queda al lado del ejecutable:
+
+| Archivo | Contenido |
 |---|---|
-| `omp-launcher.json` | Settings, favorites and recent servers, including saved server passwords |
-| `omp-launcher.log` | Log of the last run |
-| `omp-launcher-files/` | Downloaded `omp-client.dll`, the catalog of mods and, once a version is installed, the SA-MP files |
+| `omp-launcher.json` | Ajustes, favoritos y recientes, incluidas las contraseñas de servidores guardadas |
+| `omp-launcher.log` | Registro de la última ejecución |
+| `omp-launcher-files/` | `omp-client.dll`, el catálogo de mods y los archivos de SA-MP que se hayan descargado |
 
-In the folder of a game it keeps `omp-launcher-mods.json`, with the mods that it installed there, and `omp-launcher-backup/`, with the files that they replaced.
+En la carpeta de un juego guarda `omp-launcher-mods.json`, con los mods que instaló ahí, y `omp-launcher-backup/`, con los archivos que reemplazaron.
 
-If the folder of the launcher cannot be written, for example inside `Program Files`, it uses `%LOCALAPPDATA%\mp.open.launcher`. In the registry it only writes the model cache folder that SA-MP needs and, if they are enabled, the links.
+Si no se puede escribir en la carpeta del launcher, por ejemplo dentro de `Archivos de programa`, usa `%LOCALAPPDATA%\mp.open.launcher`. En el registro solo escribe la carpeta de caché de modelos que necesita SA-MP y, si los activas, los enlaces.
 
-## Installer
+</details>
 
-The optional `.msi` installs the launcher only for the current user, without administrator permissions, in `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher`. The launcher keeps its data next to itself, so the folder, which can be changed, should be one that can be written. It adds shortcuts to the Start menu and the desktop, and is shown in English, Spanish or Portuguese, like Windows.
+<details>
+<summary><b>¿A qué se conecta?</b></summary>
+<br>
 
-A newer installer updates the launcher and keeps the settings. Uninstalling removes the launcher, its downloads and its links, but leaves `omp-launcher.json`, to find the settings and favorites again after installing it later.
+No hay telemetría. Solo usa la red para esto:
 
-## Network services
+| Para qué | De dónde |
+|---|---|
+| Lista de servidores | `api.open.mp` y [SAMonitor](https://sam.markski.ar). Si una falla, usa la otra |
+| `omp-client.dll` y SA-MP | `assets.open.mp`. Se comprueba su MD5 |
+| DirectX y Visual C++ | `download.microsoft.com` y `download.visualstudio.microsoft.com`. Se comprueba su MD5 y Windows pide permiso |
+| Versiones nuevas y mods | Los releases de este proyecto en GitHub, nunca los de open.mp. Se comprueba su SHA-256 |
+| Ping, jugadores y reglas | Directamente de cada servidor |
 
-- The public list comes from `api.open.mp` and [SAMonitor](https://sam.markski.ar) (`sam.markski.ar`), which knows more servers. If one of them fails, the other is used.
-- The DirectX and Visual C++ installers are downloaded from `download.microsoft.com` and `download.visualstudio.microsoft.com`, and only run if their MD5 matches the ones in `native/src/components.rs`. Windows asks for permission first.
-- `omp-client.dll` and the SA-MP versions are downloaded from `assets.open.mp`, and only used if their MD5 matches the ones in `native/src/files.rs` and `native/src/samp.rs`.
-- New versions of the launcher and the mods come from the releases of the repositories of this fork in GitHub (`api.github.com` and `github.com`), never from the ones of open.mp. Every file has to match the SHA-256 that GitHub gives. The launcher looks for a new version when it opens; the mods, when their tab is opened or when the game has some installed by it. See [how to publish them](./docs/publicar.md) (in Spanish).
-- There is no telemetry.
+Busca una versión nueva del launcher al abrirse, y de los mods al entrar en su pestaña o si el juego tiene alguno instalado.
 
-A copy of `omp-client.dll` is adjusted on the computer of the user before loading it: it has no in-game launcher (F9), its settings are in the pause menu, and its loading screen, which could be left black, is fixed. See `native/src/omp_client.rs`.
+</details>
 
-**Settings > Features** has an option to skip the loading screen of the game. It is only changed in memory, while it starts: no file of the game is modified. See `native/src/game.rs`.
+<details>
+<summary><b>¿Modifica el juego?</b></summary>
+<br>
 
-## Command line
+Solo cuando tú instalas SA-MP o un mod. La opción de saltar la pantalla de carga actúa en la memoria mientras el juego arranca, sin cambiar ningún archivo.
+
+El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de cargarla: no tiene el launcher dentro del juego (F9), sus opciones están en el menú de pausa, y se corrige su pantalla de carga, que podía quedar en negro. Los detalles están en `native/src/omp_client.rs`.
+
+</details>
+
+<details>
+<summary><b>¿Hay un instalador?</b></summary>
+<br>
+
+Es opcional y se crea con [`build_installer.bat`](./build_installer.bat). El `.msi` instala el launcher solo para tu usuario, sin permisos de administrador, en `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher`, con accesos directos en el menú Inicio y el escritorio.
+
+Un instalador más nuevo actualiza el launcher y conserva los ajustes. Al desinstalar se borran el launcher, sus descargas y sus enlaces, pero queda `omp-launcher.json`, para recuperar tus ajustes y favoritos si lo vuelves a instalar.
+
+</details>
+
+<details>
+<summary><b>¿Se puede usar desde la línea de comandos?</b></summary>
+<br>
 
 ```text
 omp-launcher [samp://HOST:PORT]
 omp-launcher --host HOST --port PORT --name NAME --gamepath PATH [--password PASSWORD] [--no-omp]
 ```
 
-With all the data of a server, the game starts without showing the launcher.
+Con todos los datos de un servidor, el juego arranca sin mostrar el launcher.
 
-## Build for Windows
+</details>
 
-You need:
+## Compilar
 
-- Rust installed through [`rustup`](https://www.rust-lang.org/tools/install). The toolchain and the target are chosen by `native/rust-toolchain.toml`.
-- Microsoft C++ Build Tools, including the **Desktop development with C++** workload and the Windows SDK.
+Necesitas:
 
-Then run [`build.bat`](./build.bat), which leaves the launcher in `portable/omp-launcher.exe`. The executable is 32-bit (`i686-pc-windows-msvc`), like the game: it is needed to load SA-MP in it.
+- Rust, instalado con [`rustup`](https://www.rust-lang.org/tools/install). `native/rust-toolchain.toml` elige la versión y el destino.
+- Microsoft C++ Build Tools, con **Desarrollo para el escritorio con C++** y el SDK de Windows.
 
-[`build_installer.bat`](./build_installer.bat) builds the launcher too and leaves the installer in `dist/omp-launcher-VERSION.msi`, with the version of `native/Cargo.toml`. The first time it downloads [WiX Toolset 3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm) into `installer/.wix`, and checks its SHA-256.
+Ejecuta [`build.bat`](./build.bat) y el launcher queda en `portable/omp-launcher.exe`. Es de 32 bits (`i686-pc-windows-msvc`), como el juego, porque tiene que cargar SA-MP en él.
 
-During development, from `native/`:
+<details>
+<summary><b>Comandos y estructura del proyecto</b></summary>
+<br>
 
-| Command | Purpose |
+Durante el desarrollo, desde `native/`:
+
+| Comando | Para qué |
 |---|---|
-| `cargo run` | Builds and opens the launcher |
-| `cargo test` | Runs the tests |
-| `cargo test -- --include-ignored` | Also the ones that download `omp-client.dll`, SA-MP and the installers of Microsoft |
-| `cargo fmt` | Formats the code |
+| `cargo run` | Compila y abre el launcher |
+| `cargo test` | Ejecuta las pruebas |
+| `cargo test -- --include-ignored` | También las que usan la red |
+| `cargo fmt` | Da formato al código |
 
-## Project structure
+`build_installer.bat` deja el instalador en `dist/omp-launcher-VERSION.msi`. La primera vez descarga [WiX Toolset 3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm) y comprueba su SHA-256.
 
 ```text
 .
-├── build.bat               # Builds portable/omp-launcher.exe
-├── build_installer.bat     # Builds dist/omp-launcher-VERSION.msi
-├── docs/                   # How to publish versions of the launcher and mods
-├── installer/              # Definition, texts and images of the installer
+├── build.bat               # Crea portable/omp-launcher.exe
+├── build_installer.bat     # Crea dist/omp-launcher-VERSION.msi
+├── docs/                   # Cómo publicar versiones y mods, e imágenes
+├── installer/              # Definición, textos e imágenes del instalador
 └── native/
-    ├── src/                # Launcher logic (Rust)
-    │   └── texts.rs        # Texts in every language
-    ├── ui/                 # Interface (Slint), icons and fonts
-    └── vendor/             # Slint software renderer, with patches for sharper text
+    ├── src/                # Lógica del launcher (Rust)
+    │   └── texts.rs        # Textos en todos los idiomas
+    ├── ui/                 # Interfaz (Slint), iconos y fuentes
+    └── vendor/             # Renderizador de Slint, con cambios para un texto más nítido
 ```
 
-The font is [Montserrat](https://github.com/JulietaUla/Montserrat), under the [SIL Open Font License](./native/ui/fonts/OFL.txt).
+Para publicar una versión del launcher o un mod, lee [docs/publicar.md](./docs/publicar.md).
 
-## License and attribution
+</details>
 
-The original code is distributed under the terms specified in [`LICENSE`](./LICENSE), which includes MPL-2.0 and additional conditions concerning trademarks and branding. Do not remove or modify inherited copyright, license, or attribution notices.
+## Licencia y créditos
 
-To browse the original code, its history, and the work of the open.mp team, visit the [upstream repository](https://github.com/openmultiplayer/launcher).
+- El código original es del equipo de [open.mp](https://github.com/openmultiplayer), y su historial está en el [repositorio original](https://github.com/openmultiplayer/launcher).
+- Se distribuye según [`LICENSE`](./LICENSE): MPL-2.0 con condiciones adicionales sobre la marca. No cambies el nombre ni la imagen del launcher sin permiso por escrito de open.mp, y conserva los avisos de derechos de autor, licencia y atribución.
+- La fuente es [Montserrat](https://github.com/JulietaUla/Montserrat), con la [SIL Open Font License](./native/ui/fonts/OFL.txt).
 
-## Made with Slint
+### Hecho con Slint
 
-The interface uses [Slint](https://slint.dev) under its royalty-free license, which requires showing this badge on a public webpage when the launcher is distributed.
+La interfaz usa [Slint](https://slint.dev) con su licencia gratuita, que pide mostrar esta insignia en una página pública al distribuir el launcher.
 
 <a href="https://slint.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-dark.svg"><img alt="#MadeWithSlint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-light.svg" height="97"></picture></a>
