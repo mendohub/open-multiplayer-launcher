@@ -14,10 +14,11 @@ En ambos casos se ignoran los borradores (*draft*) y los marcados como *pre-rele
 ## Una versión del launcher
 
 1. Sube el número de `version` en `native/Cargo.toml`, por ejemplo a `0.2.0`, y ejecuta `cargo check` una vez en `native/`, para que `Cargo.lock` tenga el mismo.
-2. Ejecuta `build.bat`.
-3. En GitHub, crea un release con la etiqueta `v0.2.0`: el mismo número, con una `v` delante.
-4. Adjunta `portable/omp-launcher.exe`, sin cambiarle el nombre.
-5. Escribe las novedades en la descripción: se ven en la ventana de la actualización.
+2. Ejecuta `build.bat` y después `build_installer.bat`. Los dos usan el mismo ejecutable, sin la carpeta de tu usuario dentro.
+3. Prueba los dos antes de publicarlos: `cargo test`, abrir el portable en una carpeta vacía, entrar al juego, e instalar, actualizar y desinstalar el `.msi`.
+4. En GitHub, crea un release con la etiqueta `v0.2.0`: el mismo número, con una `v` delante.
+5. Adjunta `portable/omp-launcher.exe`, sin cambiarle el nombre, y `dist/omp-launcher-0.2.0.msi`. El launcher se actualiza solo con el primero, también si se instaló con el `.msi`.
+6. Escribe las novedades en la descripción: se ven en la ventana de la actualización.
 
 Se ofrece a quien tenga un número menor. Si olvidas el paso 1, quien ya tenga ese mismo archivo no volverá a recibirlo.
 

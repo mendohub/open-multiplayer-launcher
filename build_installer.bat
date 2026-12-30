@@ -17,8 +17,9 @@ if errorlevel 1 (
 )
 
 rem The same build as build.bat, without touching the portable folder.
+rem The folder of the user, which Rust writes in the messages of errors, is left out.
 pushd native
-cargo build --release --locked --target i686-pc-windows-msvc
+cargo build --release --locked --target i686-pc-windows-msvc --config "target.i686-pc-windows-msvc.rustflags=['--remap-path-prefix','%USERPROFILE%=~']"
 set "BUILD_RESULT=%errorlevel%"
 popd
 if not "%BUILD_RESULT%"=="0" (

@@ -14,7 +14,7 @@
 ![Portable](https://img.shields.io/badge/portable-13%20MB-897AF1?style=flat-square)
 [![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
 
-[**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases) · [Funciones](#funciones) · [Rendimiento](#rendimiento) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
+[**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) · [Instalación](#descarga-e-instalación) · [Funciones](#funciones) · [Rendimiento](#rendimiento) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
 
 <img src="./docs/images/es/servers.png" alt="Lista de servidores, con los jugadores, las reglas y el ping del servidor elegido" width="900">
 
@@ -97,13 +97,128 @@ Así quedan más memoria y más procesador libres para el juego:
 
 </details>
 
-## Descargar
+## Descarga e instalación
 
-1. Descarga `omp-launcher.exe` desde [Releases](https://github.com/mendohub/open-multiplayer-launcher/releases).
-2. Ponlo en la carpeta que quieras y ábrelo.
-3. Elige la carpeta de tu GTA San Andreas y conéctate a un servidor.
+Hay dos formas de usar el launcher. Son el mismo programa: elige una.
 
-Necesitas Windows 10 o posterior y tu propia copia de GTA San Andreas. SA-MP lo puede instalar el launcher.
+| | Portable | Instalador |
+|---|---|---|
+| **Archivo** | `omp-launcher.exe` | `omp-launcher-VERSIÓN.msi` |
+| **Para quién** | Quieres un solo archivo, llevarlo en un USB o no instalar nada | Quieres accesos directos y desinstalarlo desde Windows |
+| **Dónde queda** | En la carpeta que elijas | En `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher` |
+| **Permisos de administrador** | No | No |
+
+Los dos están en [**Releases**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest). Descárgalos solo de ahí.
+
+**Necesitas** Windows 10 o posterior y tu propia copia de GTA San Andreas, con el `gta_sa.exe` de la versión 1.0 US. SA-MP lo puede instalar el launcher.
+
+### Portable
+
+1. Crea una carpeta solo para el launcher, por ejemplo `C:\Juegos\Launcher`.
+2. Pon ahí `omp-launcher.exe` y ábrelo. Los ajustes y las descargas se guardan a su lado.
+3. En **Perfiles**, elige la carpeta de tu GTA San Andreas. Si no tiene SA-MP, usa **Instalar SA-MP**.
+4. Elige un servidor y conéctate.
+
+Para moverlo, ciérralo y mueve la carpeta entera. Para quitarlo, desactiva los enlaces en Ajustes > Avanzado, si los activaste, y borra la carpeta.
+
+### Instalador
+
+1. Abre `omp-launcher-VERSIÓN.msi` y sigue los pasos. Se instala solo para tu usuario.
+2. Abre el launcher desde el escritorio o el menú Inicio.
+3. Sigue los pasos 3 y 4 del portable.
+
+Para quitarlo, ve a Configuración > Aplicaciones de Windows. Se conserva `omp-launcher.json`, con tus ajustes y favoritos, por si lo vuelves a instalar.
+
+### Recomendaciones para evitar conflictos
+
+- **No uses el portable y el instalado a la vez.** Cada uno tiene sus ajustes y sus favoritos, y si uno está abierto, al abrir el otro aparece el primero.
+- **No pongas el portable** en `Archivos de programa`, en una carpeta sincronizada (OneDrive, Google Drive) ni dentro de la carpeta del juego.
+- **Pon el juego fuera de `Archivos de programa`**, por ejemplo en `C:\Juegos`. Así no hacen falta permisos de administrador para jugar ni para instalar mods.
+- **Si ya usas el launcher original de open.mp**, puedes conservarlo. Este copia sus ajustes y favoritos la primera vez, sin modificarlos. Cierra uno antes de abrir el otro. Los enlaces `samp://` los abre el último launcher que los registró.
+- **Antes de instalar mods**, haz una copia de la carpeta del juego. Si ya tiene mods puestos a mano, es mejor crear otro perfil con una copia limpia.
+- **Si el juego no abre**, mira en Perfiles > Componentes si falta DirectX o Visual C++. El launcher los puede instalar.
+
+### Si Windows o el antivirus lo bloquean
+
+Puede pasar por dos motivos. El launcher **no tiene firma digital**, que es de pago, y Windows desconfía de los programas nuevos. Además, para jugar tiene que **cargar SA-MP dentro del proceso del juego**, una técnica que también usan algunos virus. Por lo mismo pueden dar falsos positivos CLEO, SAMPFUNCS, MoonLoader y otros mods.
+
+**1. Comprueba primero que el archivo es el original.** Abre PowerShell en la carpeta donde lo descargaste y ejecuta:
+
+```powershell
+Get-FileHash .\omp-launcher.exe
+```
+
+El resultado tiene que ser igual al SHA-256 que muestra el [release](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) junto a ese archivo, sin importar las mayúsculas. **Si no coincide, bórralo**, no le hagas una exclusión y descárgalo de nuevo.
+
+**2. Según lo que veas:**
+
+<details>
+<summary><b>El navegador dice que no se descarga con frecuencia</b></summary>
+<br>
+
+En la lista de descargas, abre el menú del archivo y elige **Conservar**.
+
+</details>
+
+<details>
+<summary><b>«Windows protegió su PC» (SmartScreen)</b></summary>
+<br>
+
+Pulsa **Más información** y después **Ejecutar de todas formas**. Solo aparece la primera vez.
+
+</details>
+
+<details>
+<summary><b>Windows Defender lo borró o lo puso en cuarentena</b></summary>
+<br>
+
+1. Abre **Seguridad de Windows** > **Protección antivirus y contra amenazas** > **Historial de protección**.
+2. Abre el aviso y comprueba que el archivo sea `omp-launcher.exe`, o el mod que acabas de instalar.
+3. En **Acciones**, elige **Restaurar** o **Permitir en el dispositivo**.
+4. Si vuelve a pasar, haz una exclusión, como se explica abajo.
+
+También puedes [enviar el archivo a Microsoft](https://www.microsoft.com/wdsi/filesubmission) para que corrijan el falso positivo.
+
+</details>
+
+<details>
+<summary><b>Cómo hacer una exclusión en Windows Defender</b></summary>
+<br>
+
+Hazla solo si Defender lo bloquea y el SHA-256 coincide. Lo que haya en una carpeta excluida deja de analizarse, así que excluye **solo la del launcher**: nunca `Descargas`, el disco entero ni una carpeta con otros programas.
+
+1. Abre **Seguridad de Windows** desde el menú Inicio.
+2. Entra en **Protección antivirus y contra amenazas**.
+3. En **Configuración de antivirus y protección contra amenazas**, pulsa **Administrar la configuración**.
+4. Baja hasta **Exclusiones** y pulsa **Agregar o quitar exclusiones**.
+5. Pulsa **Agregar una exclusión** > **Carpeta** y elige la del launcher:
+   - **Portable:** la que creaste, por ejemplo `C:\Juegos\Launcher`.
+   - **Instalador:** pega `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher` en la barra de la ventana y pulsa Intro.
+6. Si el archivo se había borrado, restáuralo o descárgalo de nuevo en esa carpeta.
+
+Si lo que borra son archivos de un mod que instalaste desde el launcher, puedes excluir también la carpeta de ese GTA San Andreas y usar **Reparar** en la pestaña Mods. Ten en cuenta que entonces tampoco se analizarán los mods que pongas a mano.
+
+Para quitar la exclusión, vuelve al mismo sitio, ábrela y pulsa **Quitar**. No hace falta desactivar el antivirus en ningún momento.
+
+</details>
+
+<details>
+<summary><b>«Control inteligente de aplicaciones» lo bloqueó (Windows 11)</b></summary>
+<br>
+
+Esa función bloquea los programas sin firma y [no permite excepciones](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions): las exclusiones de Defender no le afectan. La única forma de usar el launcher es desactivarla en Seguridad de Windows > **Control de aplicaciones y navegador**. Protege todo el equipo, y en algunas versiones de Windows 11 no se puede volver a activar sin reinstalar el sistema, así que piénsalo antes.
+
+</details>
+
+<details>
+<summary><b>No guarda los ajustes o no puede escribir en el juego</b></summary>
+<br>
+
+Si activaste **Acceso controlado a carpetas** en Seguridad de Windows, permite `omp-launcher.exe` en **Permitir que una aplicación acceda a través de Acceso controlado a carpetas**, o saca el launcher y el juego de `Documentos` y `Escritorio`.
+
+</details>
+
+Con otro antivirus los pasos cambian, pero la idea es la misma: comprobar el SHA-256, restaurar el archivo y excluir solo su carpeta.
 
 ## Un vistazo
 
@@ -130,11 +245,11 @@ Ten una copia del juego para cada cosa y cambia de una a otra con un botón. El 
 
 ### Mods
 
-Cada mod muestra su portada, su información y las versiones de SA-MP compatibles. Si necesita otro, se instalan los dos. Al desinstalarlo, vuelven los archivos del juego que había reemplazado.
+Cada mod muestra su portada, su información y las versiones de SA-MP compatibles, y todos están ordenados por categorías. Si necesita otro, se instalan los dos. Al desinstalarlo, vuelven los archivos del juego que había reemplazado.
 
 <div align="center">
 <img src="./docs/images/es/mods.png" alt="Pestaña Mods, con el catálogo" width="850">
-<br><sub>Catálogo de ejemplo. Los mods disponibles son los publicados en <a href="https://github.com/mendohub/open-multiplayer-launcher-mods">open-multiplayer-launcher-mods</a>.</sub>
+<br><sub>Los mods se publican en <a href="https://github.com/mendohub/open-multiplayer-launcher-mods">open-multiplayer-launcher-mods</a>.</sub>
 </div>
 
 ### A tu manera
@@ -194,16 +309,6 @@ El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de carg
 </details>
 
 <details>
-<summary><b>¿Hay un instalador?</b></summary>
-<br>
-
-Es opcional y se crea con [`build_installer.bat`](./build_installer.bat). El `.msi` instala el launcher solo para tu usuario, sin permisos de administrador, en `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher`, con accesos directos en el menú Inicio y el escritorio.
-
-Un instalador más nuevo actualiza el launcher y conserva los ajustes. Al desinstalar se borran el launcher, sus descargas y sus enlaces, pero queda `omp-launcher.json`, para recuperar tus ajustes y favoritos si lo vuelves a instalar.
-
-</details>
-
-<details>
 <summary><b>¿Se puede usar desde la línea de comandos?</b></summary>
 <br>
 
@@ -238,7 +343,7 @@ Durante el desarrollo, desde `native/`:
 | `cargo test -- --include-ignored` | También las que usan la red |
 | `cargo fmt` | Da formato al código |
 
-`build_installer.bat` deja el instalador en `dist/omp-launcher-VERSION.msi`. La primera vez descarga [WiX Toolset 3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm) y comprueba su SHA-256.
+`build_installer.bat` deja en `dist/omp-launcher-VERSION.msi` el mismo instalador de los releases. La primera vez descarga [WiX Toolset 3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm) y comprueba su SHA-256.
 
 ```text
 .
