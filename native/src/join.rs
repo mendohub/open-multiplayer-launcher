@@ -87,6 +87,12 @@ fn missing(game_dir: &Path, texts: &Texts) -> Option<SharedString> {
     }
 }
 
+/// Also what does not stop the user from trying to play.
+fn problem(game_dir: &Path, custom_exe: &str, texts: &Texts) -> Option<SharedString> {
+    let wrong_exe = || game::has_wrong_exe(game_dir, custom_exe).then(|| texts.wrong_exe.clone());
+    missing(game_dir, texts).or_else(wrong_exe)
+}
+
 impl Ui {
     fn update_join(&self, change: impl FnOnce(&mut Join)) {
         let Some(window) = self.window.upgrade() else { return };
@@ -159,7 +165,8 @@ impl Ui {
             ..Default::default()
         };
         describe_server(&mut join, server);
-        if let Some(error) = missing(&game_dir, &window.global::<App>().get_texts()) {
+        let texts = window.global::<App>().get_texts();
+        if let Some(error) = problem(&game_dir, &data.custom_exe, &texts) {
             join.error = error;
             join.action = JoinAction::Browse;
         }
@@ -336,12 +343,15 @@ impl Ui {
         }
         window.set_dialog_error(SharedString::new());
         self.profiles_changed();
-        let missing = missing(&dir, &window.global::<App>().get_texts());
-        let profile = chosen_profile(&self.state.borrow().store.data);
+        let (problem, profile) = {
+            let data = &self.state.borrow().store.data;
+            let texts = window.global::<App>().get_texts();
+            (problem(&dir, &data.custom_exe, &texts), chosen_profile(data))
+        };
         self.update_join(|join| {
             join.profile = profile;
-            join.action = if missing.is_some() { JoinAction::Browse } else { JoinAction::None };
-            join.error = missing.unwrap_or_default();
+            join.action = if problem.is_some() { JoinAction::Browse } else { JoinAction::None };
+            join.error = problem.unwrap_or_default();
         });
         true
     }
@@ -415,4 +425,34 @@ pub fn run_as_admin() -> bool {
     };
     // Documented: more than 32 means that it started.
     result as usize > 32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_what_is_wrong_with_the_game() {
+        let texts = texts::load(Language::English);
+        let dir = std::env::temp_dir().join(format!("omp-launcher-join-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut game = vec![0; 0x1000];
+        game[..2].copy_from_slice(b"MZ");
+        game[0x3c] = 64;
+        game[64..68].copy_from_slice(b"PE\0\0");
+        game[64 + 6] = 1;
+        std::fs::write(dir.join("other.exe"), &game).unwrap();
+        game[64 + 24..64 + 32].copy_from_slice(b".securom");
+
+        assert_eq!(problem(&dir, "", &texts), Some(texts.error_no_game.clone()));
+        std::fs::write(dir.join("gta_sa.exe"), &game).unwrap();
+        assert_eq!(problem(&dir, "", &texts), Some(texts.error_no_samp.clone()));
+        std::fs::write(dir.join(SAMP_DLL), b"").unwrap();
+        assert_eq!(problem(&dir, "", &texts), Some(texts.wrong_exe.clone()));
+        // It is only a warning.
+        assert_eq!(missing(&dir, &texts), None);
+        // What counts is the executable that will be opened.
+        assert_eq!(problem(&dir, "other.exe", &texts), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

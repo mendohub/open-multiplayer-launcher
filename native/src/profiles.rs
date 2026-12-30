@@ -23,6 +23,8 @@ const MAX_NAME_LEN: usize = 40;
 #[derive(Clone)]
 pub struct Details {
     has_game: bool,
+    /// SA-MP does not work with its executable.
+    wrong_exe: bool,
     samp: Installed,
     /// `None` until it is measured.
     size: Option<u64>,
@@ -156,7 +158,12 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
                 window.set_profile_name(folder_name(&dir).into());
             }
             let missing = !game::has_game(&dir);
-            ui.show_error(|texts| if missing { texts.error_no_game } else { SharedString::new() });
+            let wrong_exe = game::has_wrong_exe(&dir, &ui.state.borrow().store.data.custom_exe);
+            ui.show_error(|texts| match (missing, wrong_exe) {
+                (true, _) => texts.error_no_game,
+                (_, true) => texts.wrong_exe,
+                _ => SharedString::new(),
+            });
         });
     });
     let handler = ui.clone();
@@ -211,6 +218,7 @@ impl Ui {
                 samp: details.map(|d| describe(d.samp, &texts)).unwrap_or_default(),
                 has_samp: details.is_none_or(|details| details.samp != Installed::No),
                 has_game: details.is_none_or(|details| details.has_game),
+                wrong_exe: details.is_some_and(|details| details.wrong_exe),
                 active: active == Some(index),
             }
         });
@@ -221,7 +229,7 @@ impl Ui {
     pub fn check_profiles(&self) {
         let state = self.state.borrow();
         let dirs = state.store.data.profiles.iter().map(|profile| profile.game_dir.clone());
-        check(dirs.collect());
+        check(dirs.collect(), &state.store.data.custom_exe);
     }
 
     /// `None` to create one.
@@ -291,7 +299,7 @@ impl Ui {
                 texts.done_profile_saved
             }
         });
-        check(vec![game_dir]);
+        check(vec![game_dir], &self.state.borrow().store.data.custom_exe);
     }
 
     fn open_install(&self, index: usize) {
@@ -314,6 +322,7 @@ impl Ui {
                 profile: profile.name.into(),
                 current: describe(installed, &texts),
                 has_samp: installed != Installed::No,
+                wrong_exe: game::has_wrong_exe(&dir, &state.store.data.custom_exe),
                 versions: versions.as_slice().into(),
                 progress: -1.0,
                 ..Default::default()
@@ -342,12 +351,13 @@ impl Ui {
         window.set_install_status(status);
 
         let files = ClientFiles::new(&state.store.dir);
+        let custom_exe = state.store.data.custom_exe.clone();
         std::thread::spawn(move || {
             let progress = |done| {
                 with_ui(move |ui| ui.update_install(|status| status.progress = done));
             };
             let result = samp::install(version, &dir, &files, &progress);
-            check(vec![dir.to_string_lossy().into_owned()]);
+            check(vec![dir.to_string_lossy().into_owned()], &custom_exe);
             with_ui(move |ui| ui.install_finished(result.err()));
         });
     }
@@ -398,7 +408,8 @@ impl Ui {
 }
 
 /// First what is quick to know, and then the sizes.
-fn check(dirs: Vec<String>) {
+fn check(dirs: Vec<String>, custom_exe: &str) {
+    let custom_exe = custom_exe.to_string();
     std::thread::spawn(move || {
         let show = |dir: &str, change: fn(&mut Details, Details), details: Details| {
             let dir = dir.to_string();
@@ -413,12 +424,13 @@ fn check(dirs: Vec<String>) {
         };
         let look = |dir: &str| Details {
             has_game: game::has_game(Path::new(dir)),
+            wrong_exe: game::has_wrong_exe(Path::new(dir), &custom_exe),
             samp: samp::installed(Path::new(dir)),
             size: None,
         };
         for dir in &dirs {
             let change = |known: &mut Details, new: Details| {
-                (known.has_game, known.samp) = (new.has_game, new.samp);
+                *known = Details { size: known.size, ..new };
             };
             show(dir, change, look(dir));
         }

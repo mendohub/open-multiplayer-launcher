@@ -1,5 +1,7 @@
 //! Starts GTA San Andreas connected to a server.
 
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -83,6 +85,65 @@ pub fn has_samp(dir: &Path) -> bool {
     dir.join(SAMP_DLL).is_file()
 }
 
+/// The executable that is used to play with the game of that folder.
+fn executable(dir: &Path, custom_exe: &str) -> PathBuf {
+    dir.join(if custom_exe.is_empty() { GTA_SA_EXECUTABLE } else { custom_exe })
+}
+
+/// Tells whether SA-MP cannot work with the executable of that folder. Only
+/// when it is certain: some are packed, and only show their code once open.
+pub fn has_wrong_exe(dir: &Path, custom_exe: &str) -> bool {
+    let exe = File::open(executable(dir, custom_exe)).ok();
+    exe.and_then(|mut exe| is_wrong_exe(&mut exe)).unwrap_or(false)
+}
+
+/// `None` when it cannot be known.
+fn is_wrong_exe(exe: &mut (impl Read + Seek)) -> Option<bool> {
+    // What samp.dll itself looks at: 0x89 in the 1.0 US, 0xc8 in the 1.0 EU.
+    const VERSION_ADDRESS: u32 = 0x747483 - 0x400000;
+    // Protections of the original disc and of Steam, which encrypt the code.
+    const PROTECTIONS: [&[u8]; 2] = [b".securom", b".bind\0\0\0"];
+    const SAMPLE_LEN: usize = 0x10000;
+
+    let mut header = Vec::new();
+    exe.take(4096).read_to_end(&mut header).ok()?;
+    let read = |at: usize| {
+        let bytes = header.get(at..at.checked_add(4)?)?;
+        Some(u32::from_le_bytes(bytes.try_into().ok()?))
+    };
+    let pe = read(0x3c)? as usize;
+    if !header.starts_with(b"MZ") || read(pe)? != 0x4550 {
+        return None;
+    }
+    let count = read(pe + 6)? as usize & 0xffff;
+    let table = pe + 24 + (read(pe + 20)? as usize & 0xffff);
+    let sections = header.get(table..)?.chunks_exact(40).take(count);
+    if sections.clone().any(|section| PROTECTIONS.contains(&&section[..8])) {
+        return Some(true);
+    }
+
+    let code = (0..count.min(sections.len())).map(|i| table + i * 40).find_map(|section| {
+        let (start, len) = (read(section + 12)?, read(section + 16)?);
+        let offset = VERSION_ADDRESS.checked_sub(start).filter(|offset| *offset < len)?;
+        Some((u64::from(read(section + 20)?), offset))
+    });
+    let (code, offset) = code?;
+    let mut version = [0];
+    exe.seek(SeekFrom::Start(code + u64::from(offset))).ok()?;
+    exe.read_exact(&mut version).ok()?;
+    if matches!(version[0], 0x89 | 0xc8) {
+        return Some(false);
+    }
+    // Real code has many zeros (1 of 10 in this game), and packed code almost
+    // none (1 of 256).
+    let mut sample = Vec::new();
+    exe.seek(SeekFrom::Start(code)).ok()?;
+    exe.take(SAMPLE_LEN as u64).read_to_end(&mut sample).ok()?;
+    let zeros = sample.iter().filter(|byte| **byte == 0).count();
+    let is_readable = sample.len() == SAMPLE_LEN && (3..50).contains(&(zeros * 100 / SAMPLE_LEN));
+    is_readable.then_some(true)
+}
+
 /// The nickname goes in the command line of the game, which has no quoting.
 pub fn is_valid_nickname(name: &str) -> bool {
     !name.is_empty() && !name.contains(|c: char| c.is_whitespace() || c.is_control() || c == '"')
@@ -96,9 +157,13 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     if Path::new(exe_name).components().count() != 1 {
         return Err(LauncherError::InvalidInput("Invalid game executable name".to_string()));
     }
-    let exe = launch.game_dir.join(exe_name);
+    let exe = executable(&launch.game_dir, &launch.custom_exe);
     if !exe.is_file() {
         return Err(LauncherError::NotFound(exe_name.to_string()));
+    }
+
+    if has_wrong_exe(&launch.game_dir, &launch.custom_exe) {
+        warn!("SA-MP does not work with this {exe_name}: it needs the 1.0 US one, unprotected");
     }
 
     let samp = launch.game_dir.join(SAMP_DLL);
@@ -216,6 +281,62 @@ fn ensure_model_cache() -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The start of a gta_sa.exe, with that name for its last section.
+    fn exe(section: &[u8; 8], version: u8, code: impl Fn(usize) -> u8) -> Vec<u8> {
+        const CODE: usize = 0x1000;
+        let mut data = vec![0; CODE];
+        data[..2].copy_from_slice(b"MZ");
+        let mut write = |at: usize, value: u32| {
+            data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        };
+        write(0x3c, 64);
+        write(64, 0x4550);
+        write(64 + 6, 2);
+        write(64 + 20, 224);
+        // Where it goes in memory, its size, and where it is in the file.
+        write(64 + 248 + 12, 0x1000);
+        write(64 + 248 + 16, 0x456000);
+        write(64 + 248 + 20, CODE as u32);
+        data[64 + 288..64 + 296].copy_from_slice(section);
+        data.extend((0..0x456000).map(code));
+        data[CODE + 0x347483 - 0x1000] = version;
+        data
+    }
+
+    #[test]
+    fn warns_only_about_games_that_cannot_work() {
+        let check = |data: Vec<u8>| is_wrong_exe(&mut std::io::Cursor::new(data));
+        let real = |i: usize| if i.is_multiple_of(10) { 0 } else { 0x8b };
+        let packed = |i: usize| (i % 256) as u8;
+        let hoodlum = b".HOODLUM";
+        assert_eq!(check(exe(hoodlum, 0x89, real)), Some(false));
+        assert_eq!(check(exe(hoodlum, 0xc8, real)), Some(false));
+        // Another version, the original disc, and Steam.
+        assert_eq!(check(exe(hoodlum, 0x8b, real)), Some(true));
+        assert_eq!(check(exe(b".securom", 0x16, packed)), Some(true));
+        assert_eq!(check(exe(b".bind\0\0\0", 0x16, packed)), Some(true));
+        // Nobody knows what is inside of these.
+        assert_eq!(check(exe(hoodlum, 0x16, packed)), None);
+        assert_eq!(check(exe(hoodlum, 0, |_| 0)), None);
+        let short = exe(hoodlum, 0x8b, real);
+        for len in [0, 2, 0x40, 0x200, 0x1000, 0x8000] {
+            assert_eq!(check(short[..len].to_vec()), None, "{len}");
+        }
+        let mut broken = short;
+        broken[0x3c..0x40].fill(0xff);
+        assert_eq!(check(broken), None);
+    }
+
+    /// `GTA_EXES`: game folders of this computer that have to be `GTA_WRONG`.
+    #[test]
+    #[ignore]
+    fn checks_real_games() {
+        let wrong = std::env::var("GTA_WRONG").is_ok();
+        for dir in std::env::var("GTA_EXES").unwrap().split(';') {
+            assert_eq!(has_wrong_exe(Path::new(dir), ""), wrong, "{dir}");
+        }
+    }
 
     #[test]
     fn rejects_nicknames_that_would_add_arguments() {

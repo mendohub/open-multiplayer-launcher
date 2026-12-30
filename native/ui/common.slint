@@ -59,6 +59,8 @@ export struct ProfileRow {
     samp: string,
     has-samp: bool,
     has-game: bool,
+    // SA-MP does not work with its executable.
+    wrong-exe: bool,
     active: bool,
 }
 
@@ -66,6 +68,8 @@ export struct Install {
     profile: string,
     current: string,
     has-samp: bool,
+    // Like the one of ProfileRow.
+    wrong-exe: bool,
     versions: [Choice],
     running: bool,
     // Like the one of Join.
@@ -106,6 +110,7 @@ export struct Texts {
     profiles-description: string,
     profiles-empty: string,
     profile-no-game: string,
+    wrong-exe: string,
     add-profile: string,
     add-profile-hint: string,
     edit-profile: string,

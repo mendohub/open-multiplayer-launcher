@@ -61,7 +61,7 @@ component ProfileCard inherits Rectangle {
             }
         }
 
-        if root.profile.has-game: HorizontalLayout {
+        if root.profile.has-game && !root.profile.wrong-exe: HorizontalLayout {
             spacing: 8px;
 
             Fact {
@@ -85,6 +85,11 @@ component ProfileCard inherits Rectangle {
         if !root.profile.has-game: ErrorBox {
             height: 54px;
             text: App.texts.profile-no-game;
+        }
+
+        if root.profile.has-game && root.profile.wrong-exe: ErrorBox {
+            height: 54px;
+            text: App.texts.wrong-exe;
         }
 
         HorizontalLayout {
@@ -502,6 +507,8 @@ export component InstallWindow inherits Modal {
             }
         }
     }
+
+    if root.status.wrong-exe: ErrorBox { text: App.texts.wrong-exe; }
 
     SectionTitle { text: App.texts.install-choose; }
 
