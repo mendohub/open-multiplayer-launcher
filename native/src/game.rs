@@ -198,14 +198,8 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     if !launch.password.is_empty() {
         command.args(["-z", &launch.password]);
     }
-    let mut game = command.spawn().map_err(|error| match error.raw_os_error() {
-        Some(ERROR_ELEVATION_REQUIRED | ERROR_ACCESS_DENIED) => {
-            LauncherError::AccessDenied("Unable to open game process".to_string())
-        }
-        _ => LauncherError::Process(format!("Failed to start the game: {error}")),
-    })?;
 
-    inject::inject(&mut game, &samp)?;
+    let mut game = inject::start(&mut command, &samp)?;
     if launch.skip_loading {
         for patch in &NO_LOADING_SCREEN {
             if let Err(error) = inject::apply(&game, patch) {

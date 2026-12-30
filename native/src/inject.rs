@@ -3,20 +3,25 @@
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::process::Child;
+use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 use log::info;
-use windows_sys::Win32::Foundation::{HANDLE, HMODULE, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{HANDLE, HMODULE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Memory::{
     VirtualAllocEx, VirtualFreeEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
 };
 use windows_sys::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleBaseNameW};
 use windows_sys::Win32::System::Threading::{
-    CreateRemoteThread, GetExitCodeThread, WaitForMultipleObjects,
+    CreateRemoteThread, GetExitCodeThread, OpenThread, ResumeThread, WaitForMultipleObjects,
+    CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
 };
 
 use crate::constants::*;
@@ -29,6 +34,72 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 const GAME_READY_MODULE: &str = "vorbis";
 const GAME_READY_TIMEOUT: Duration = Duration::from_secs(60);
 const LOAD_TIMEOUT_MS: u32 = 30_000;
+
+/// Opens the game with `dll` loaded before any of its code runs, like SA-MP
+/// itself does. Loading it while Windows is still preparing the game closes it
+/// with some compatibility settings, like the one that turns off the fullscreen
+/// optimizations.
+pub fn start(command: &mut Command, dll: &Path) -> Result<Child> {
+    let mut game = command.creation_flags(CREATE_SUSPENDED).spawn().map_err(|error| match error
+        .raw_os_error()
+    {
+        Some(ERROR_ELEVATION_REQUIRED | ERROR_ACCESS_DENIED) => {
+            LauncherError::AccessDenied("Unable to open game process".to_string())
+        }
+        _ => LauncherError::Process(format!("Failed to start the game: {error}")),
+    })?;
+    let main_thread = match main_thread(&game) {
+        Ok(thread) => thread,
+        Err(error) => {
+            // It would stay open and paused forever.
+            let _ = game.kill();
+            return Err(error);
+        }
+    };
+    // Windows has kernel32 at the same address in every 32-bit process, and
+    // this one does not list its libraries yet.
+    // SAFETY: the name is a valid string, and kernel32 is never unloaded.
+    let kernel32 = unsafe { GetModuleHandleW(windows_sys::core::w!("kernel32.dll")) };
+    let loaded = load_library(&game, kernel32, dll);
+    // SAFETY: the handle is open, with the right to resume the thread.
+    if unsafe { ResumeThread(main_thread.0) } == u32::MAX {
+        let error = last_error("resume the game");
+        let _ = game.kill();
+        return Err(error);
+    }
+    if let Err(error) = loaded {
+        info!("Could not load the client before the game starts: {error}");
+        inject(&mut game, dll)?;
+    }
+    Ok(game)
+}
+
+/// The thread of a game that has just been created, when it is the only one.
+fn main_thread(game: &Child) -> Result<OwnedHandle> {
+    // SAFETY: the entry has its size set, as these functions need, and every
+    // handle is checked before it is used.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return Err(last_error("list the threads"));
+        }
+        let snapshot = OwnedHandle(snapshot);
+        let mut entry: THREADENTRY32 = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+        let mut found = Thread32First(snapshot.0, &mut entry);
+        while found != 0 {
+            if entry.th32OwnerProcessID == game.id() {
+                let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                if thread.is_null() {
+                    return Err(last_error("open the thread of the game"));
+                }
+                return Ok(OwnedHandle(thread));
+            }
+            found = Thread32Next(snapshot.0, &mut entry);
+        }
+    }
+    Err(LauncherError::Process("The game has no threads".to_string()))
+}
 
 /// Loads `dll` in the game, insisting while it starts.
 pub fn inject(game: &mut Child, dll: &Path) -> Result<()> {
@@ -219,7 +290,7 @@ struct OwnedHandle(HANDLE);
 
 impl Drop for OwnedHandle {
     fn drop(&mut self) {
-        // SAFETY: created by `load_library`, and closed only here.
+        // SAFETY: only made with open handles, and closed only here.
         unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
     }
 }
