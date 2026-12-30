@@ -1,6 +1,7 @@
 //! The mods to choose from: each one is a release of the repository of mods.
 //! The tag has its identifier and its version, like `cleo-4.4.4`, and its
 //! files are `mod.json`, the package (.zip) and the cover (.png or .jpg).
+//! `categories.json`, in the repository itself, has the categories.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -17,13 +18,31 @@ use crate::{net, packages, updates};
 
 const INFO_NAME: &str = "mod.json";
 const LIST_NAME: &str = "catalog.json";
+const CATEGORIES_NAME: &str = "categories.json";
 const MAX_INFO_SIZE: u64 = 64 * 1024;
 const MAX_COVER_SIZE: u64 = 8 * 1024 * 1024;
 const MAX_ID_LEN: usize = 40;
+const MAX_CATEGORIES: usize = 30;
 /// Small files that are downloaded at the same time.
 const DOWNLOADS: usize = 6;
 /// A download that is older than this was not finished.
 const LEFT_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+
+#[derive(Default)]
+pub struct Catalog {
+    pub mods: Vec<Mod>,
+    /// In the order of the file.
+    pub categories: Vec<Category>,
+}
+
+/// A group of mods, which can be in several of them.
+#[derive(Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Category {
+    pub id: String,
+    name: HashMap<String, String>,
+    pub mods: HashSet<String>,
+}
 
 #[derive(Clone)]
 pub struct Mod {
@@ -63,10 +82,13 @@ fn split_tag(tag: &str) -> Option<(&str, &str)> {
     let mut numbers =
         numbers.filter(|index| tag[index + 1..].starts_with(|c: char| c.is_ascii_digit()));
     let (id, version) = tag.split_at(numbers.next()?);
-    let is_valid = !id.is_empty()
+    is_id(id).then_some((id, &version[1..]))
+}
+
+fn is_id(id: &str) -> bool {
+    !id.is_empty()
         && id.len() <= MAX_ID_LEN
-        && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'));
-    is_valid.then_some((id, &version[1..]))
+        && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
 }
 
 /// Without line breaks or anything that is not text.
@@ -75,13 +97,74 @@ fn clean(text: &str, max_len: usize) -> String {
     text.trim().to_string()
 }
 
+fn read_json<T: serde::de::DeserializeOwned>(content: &[u8]) -> Result<T> {
+    // Some editors start the files with this mark.
+    let content = content.strip_prefix(b"\xef\xbb\xbf").unwrap_or(content);
+    serde_json::from_slice(content).map_err(|error| LauncherError::InvalidInput(error.to_string()))
+}
+
+/// In that language, or in one that it has.
+fn translated(texts: &HashMap<String, String>, language: Language) -> &str {
+    let find = |code: &str| texts.get(code).filter(|text| !text.is_empty());
+    let codes = [language.code(), "en", "es", "pt"];
+    codes.into_iter().find_map(find).map(String::as_str).unwrap_or_default()
+}
+
+impl Category {
+    /// The ones that cannot be used are left out.
+    fn parse(content: &[u8]) -> Result<Vec<Self>> {
+        #[derive(Deserialize)]
+        struct Content {
+            categories: Vec<Category>,
+        }
+        let mut categories = read_json::<Content>(content)?.categories;
+        let mut seen = HashSet::new();
+        categories.retain_mut(|category| {
+            for name in category.name.values_mut() {
+                *name = clean(name, 30);
+            }
+            let is_valid = is_id(&category.id)
+                && !category.name(Language::English).is_empty()
+                && seen.insert(category.id.clone());
+            if !is_valid {
+                warn!("The category {:?} was left out", category.id);
+            }
+            is_valid
+        });
+        categories.truncate(MAX_CATEGORIES);
+        Ok(categories)
+    }
+
+    pub fn name(&self, language: Language) -> &str {
+        translated(&self.name, language)
+    }
+
+    /// Like the mods, the last ones are kept for when there is no connection.
+    fn load(dir: &Path) -> Vec<Self> {
+        let saved = dir.join(CATEGORIES_NAME);
+        let loaded = github::file(github::MODS, CATEGORIES_NAME).and_then(|content| {
+            let Some(content) = content else {
+                let _ = fs::remove_file(&saved);
+                return Ok(Vec::new());
+            };
+            let categories = Self::parse(&content)?;
+            if let Err(error) = fs::create_dir_all(dir).and_then(|()| fs::write(&saved, &content)) {
+                warn!("Could not save the categories: {error}");
+            }
+            Ok(categories)
+        });
+        loaded.unwrap_or_else(|error| {
+            warn!("Using the last categories: {error}");
+            let content = fs::read(&saved).ok();
+            content.and_then(|content| Self::parse(&content).ok()).unwrap_or_default()
+        })
+    }
+}
+
 impl Info {
     fn parse(content: &[u8]) -> Result<Self> {
         let invalid = LauncherError::InvalidInput;
-        // Some editors start the files with this mark.
-        let content = content.strip_prefix(b"\xef\xbb\xbf").unwrap_or(content);
-        let mut info: Self =
-            serde_json::from_slice(content).map_err(|error| invalid(error.to_string()))?;
+        let mut info: Self = read_json(content)?;
         info.name = clean(&info.name, 60);
         info.author = clean(&info.author, 60);
         info.website = net::website(&info.website).unwrap_or_default();
@@ -112,11 +195,8 @@ impl Info {
         Ok(info)
     }
 
-    /// In that language, or in one that it has.
     pub fn description(&self, language: Language) -> &str {
-        let find = |code: &str| self.description.get(code).filter(|text| !text.is_empty());
-        let codes = [language.code(), "en", "es", "pt"];
-        codes.into_iter().find_map(find).map(String::as_str).unwrap_or_default()
+        translated(&self.description, language)
     }
 
     pub fn works_with(&self, samp: &str) -> bool {
@@ -138,7 +218,15 @@ impl Info {
 
 /// The last mods that could be loaded are shown without a connection. `dir`
 /// has what was downloaded before.
-pub fn load(dir: &Path) -> Result<Vec<Mod>> {
+pub fn load(dir: &Path) -> Result<Catalog> {
+    std::thread::scope(|scope| {
+        let categories = scope.spawn(|| Category::load(dir));
+        let mods = load_mods(dir)?;
+        Ok(Catalog { mods, categories: categories.join().unwrap_or_default() })
+    })
+}
+
+fn load_mods(dir: &Path) -> Result<Vec<Mod>> {
     let list = dir.join(LIST_NAME);
     let releases = match github::releases(github::MODS) {
         Ok(releases) => {
@@ -275,7 +363,7 @@ impl Mod {
 
 /// Deletes the files of versions that are not in the catalog anymore.
 fn remove_unused(dir: &Path, mods: &[Mod], candidates: &[Candidate]) {
-    let mut used: HashSet<String> = HashSet::from([LIST_NAME.to_string()]);
+    let mut used: HashSet<String> = HashSet::from([LIST_NAME, CATEGORIES_NAME].map(str::to_string));
     let infos = candidates.iter().filter_map(|c| c.release.asset(|name| name == INFO_NAME));
     used.extend(infos.filter_map(|asset| cache_name(asset, "json")));
     for found in mods {
@@ -371,6 +459,26 @@ mod tests {
         ];
         sort(&mut mods);
         assert_eq!(mods.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["e", "b", "c"]);
+    }
+
+    #[test]
+    fn reads_the_categories() {
+        let categories = Category::parse(
+            "\u{feff}{\"new\": 1, \"categories\": [
+              {\"id\": \"graphics\", \"name\": {\"en\": \"Graphics\\n\", \"es\": \"Gráficos\"},
+               \"mods\": [\"skygfx\", \"not-there\"]},
+              {\"id\": \"graphics\", \"name\": {\"en\": \"Again\"}},
+              {\"id\": \"../a\", \"name\": {\"en\": \"Bad\"}},
+              {\"id\": \"nameless\", \"name\": {\"es\": \" \"}},
+              {\"id\": \"new\", \"name\": {\"es\": \"Nueva\"}}]}"
+                .as_bytes(),
+        )
+        .unwrap();
+        let names: Vec<_> = categories.iter().map(|c| c.name(Language::Portuguese)).collect();
+        assert_eq!(names, ["Graphics", "Nueva"]);
+        assert_eq!(categories[0].name(Language::Spanish), "Gráficos");
+        assert!(categories[0].mods.contains("skygfx") && categories[1].mods.is_empty());
+        assert!(Category::parse(b"{}").is_err() && Category::parse(b"404").is_err());
     }
 
     #[test]

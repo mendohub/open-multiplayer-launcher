@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { App, ErrorBox, Fact, Icon, IconBox, InstallButton, Label, Modal, ModRow, ModsStatus, ModState, TextButton, Theme, ThinScrollBar } from "common.slint";
+import { App, ErrorBox, Fact, Icon, IconBox, InstallButton, Label, Modal, ModCategory, ModRow, ModsStatus, ModState, TextButton, Theme, ThinScrollBar } from "common.slint";
 
 component Badge inherits Rectangle {
     in property <ModState> state;
@@ -234,14 +234,55 @@ component ModCard inherits Rectangle {
     }
 }
 
+component CategoryButton inherits Rectangle {
+    in property <string> name;
+    in property <int> count;
+    in property <bool> selected;
+    callback clicked;
+
+    height: 30px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : touch.has-hover ? Theme.button-hover : Theme.border;
+    background: Theme.item;
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 7px;
+
+        Label {
+            text: root.name;
+            font-size: 14px;
+            font-weight: 600;
+            color: root.selected ? Theme.accent : Theme.text;
+            opacity: root.selected || touch.has-hover ? 1 : 0.7;
+        }
+
+        Label {
+            text: root.count;
+            font-size: 12.5px;
+            color: Theme.placeholder;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 // Covers the search bar and the lists of servers.
 export component ModsView inherits Rectangle {
     in property <[ModRow]> mods;
+    in property <[ModCategory]> categories;
     in property <ModsStatus> status;
     callback install(string);
     callback uninstall(string);
     callback show(ModRow);
     callback retry;
+    // Empty for all the mods.
+    callback choose-category(string);
     callback run-as-admin;
     callback covers-resized(length, length);
 
@@ -251,9 +292,15 @@ export component ModsView inherits Rectangle {
     private property <length> card-width: floor((root.width - 26px - 12px - (root.columns - 1) * root.gap) / root.columns / 1phx) * 1phx;
     private property <length> cover-width: root.card-width - 24px;
     private property <length> cover-height: round(root.cover-width * 0.45 / 1phx) * 1phx;
+    private property <length> below-categories: 48px + (root.categories.length > 0 ? categories.height + 8px : 0px);
     // What the rest of the card needs.
     private property <length> card-height: root.cover-height + 24px + 40px + 50px + 18px + 33px + 4 * 9px;
     private property <int> rows: ceil(root.mods.length / root.columns);
+
+    function choose(id: string) {
+        list.content-y = 0;
+        root.choose-category(id);
+    }
 
     changed cover-width => { root.covers-resized(root.cover-width, root.cover-height); }
     init => { root.covers-resized(root.cover-width, root.cover-height); }
@@ -275,9 +322,32 @@ export component ModsView inherits Rectangle {
         color: root.status.has-game ? Theme.placeholder : #f5a04a;
     }
 
-    if root.status.error != "": HorizontalLayout {
+    // They take as many lines as they need.
+    categories := FlexboxLayout {
         x: 13px;
         y: 48px;
+        width: parent.width - 26px;
+        height: root.categories.length > 0 ? self.preferred-height : 0px;
+        spacing: 8px;
+
+        if root.categories.length > 0: CategoryButton {
+            name: App.texts.mods-all;
+            count: root.status.total;
+            selected: root.status.category == "";
+            clicked => { root.choose(""); }
+        }
+
+        for category in root.categories: CategoryButton {
+            name: category.name;
+            count: category.count;
+            selected: root.status.category == category.id;
+            clicked => { root.choose(category.id); }
+        }
+    }
+
+    if root.status.error != "": HorizontalLayout {
+        x: 13px;
+        y: root.below-categories;
         width: parent.width - 26px;
         height: 42px;
         spacing: 8px;
@@ -297,7 +367,7 @@ export component ModsView inherits Rectangle {
 
     list := ScrollView {
         x: 13px;
-        y: root.status.error != "" ? 102px : 52px;
+        y: root.below-categories + (root.status.error != "" ? 54px : 4px);
         width: parent.width - 26px;
         height: parent.height - self.y - 13px;
         vertical-scrollbar-policy: always-off;

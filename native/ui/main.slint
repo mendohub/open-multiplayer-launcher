@@ -1,12 +1,12 @@
 import { ListView } from "std-widgets.slint";
 import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
-import { App, Choice, Column, ComponentRow, Components, Connection, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, Selected, ServerRow, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { App, Choice, Column, ComponentRow, Components, Connection, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModCategory, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, Selected, ServerRow, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 import { AddWindow, FilterWindow, JoinWindow, LinkWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
 import { ModsView, ModWindow } from "mods.slint";
 import { ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
-export { App, Choice, Column, ComponentRow, Components, Connection, Entry, Install, Join, JoinAction, ModRow, ModsStatus, ModState, ProfileRow, Selected, ServerRow, Texts, Update }
+export { App, Choice, Column, ComponentRow, Components, Connection, Entry, Install, Join, JoinAction, ModCategory, ModRow, ModsStatus, ModState, ProfileRow, Selected, ServerRow, Texts, Update }
 
 export enum Notice { done, removed, warning }
 
@@ -530,6 +530,7 @@ export component MainWindow inherits Window {
     in-out property <Install> install-status;
     in-out property <Components> components;
     in property <[ModRow]> mods;
+    in property <[ModCategory]> mod-categories;
     in-out property <ModsStatus> mods-status;
     // The one of the window that tells everything about it.
     in-out property <ModRow> shown-mod;
@@ -593,6 +594,7 @@ export component MainWindow inherits Window {
     callback uninstall-mod(string);
     callback show-mod(ModRow);
     callback retry-mods;
+    callback choose-mod-category(string);
     callback restart-as-admin;
     callback covers-resized(length, length);
     callback open-update;
@@ -1379,11 +1381,13 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height - self.y;
         mods: root.mods;
+        categories: root.mod-categories;
         status: root.mods-status;
         install(id) => { root.install-mod(id); }
         uninstall(id) => { root.uninstall-mod(id); }
         show(mod) => { root.show-mod(mod); }
         retry => { root.retry-mods(); }
+        choose-category(id) => { root.choose-mod-category(id); }
         run-as-admin => { root.restart-as-admin(); }
         covers-resized(width, height) => { root.covers-resized(width, height); }
     }

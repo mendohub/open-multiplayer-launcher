@@ -148,6 +148,7 @@ export struct Texts {
     mods-loading: string,
     mods-failed: string,
     mods-empty: string,
+    mods-all: string,
     mod-detected: string,
     mod-included: string,
     mod-included-in: string,
@@ -353,12 +354,23 @@ export struct ModRow {
     state: ModState,
 }
 
+// The repository of the mods has them, with their names.
+export struct ModCategory {
+    id: string,
+    name: string,
+    count: int,
+}
+
 export struct ModsStatus {
     profile: string,
     has-game: bool,
     samp: string,
     // How many installed mods have a new version.
     updates: int,
+    // How many mods there are in all the categories.
+    total: int,
+    // The one that is shown. Empty for all the mods.
+    category: string,
     is-loading: bool,
     load-failed: bool,
     // One of them is being changed.

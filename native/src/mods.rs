@@ -7,17 +7,17 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use log::warn;
-use slint::{ComponentHandle, Image, Model, SharedString};
+use slint::{ComponentHandle, Image, Model, SharedString, VecModel};
 
-use crate::catalog::{self, Mod};
+use crate::catalog::{self, Catalog, Category, Mod};
 use crate::errors::*;
 use crate::files::ClientFiles;
 use crate::packages::{self, Installed, Package};
 use crate::samp::{self, VERSIONS};
 use crate::texts::Language;
 use crate::{
-    game, icons, with_ui, App, Dialog, MainWindow, ModRow, ModState, ModsStatus, Notice, Ui,
-    TAB_MODS,
+    game, icons, with_ui, App, Dialog, MainWindow, ModCategory, ModRow, ModState, ModsStatus,
+    Notice, Ui, TAB_MODS,
 };
 
 /// The catalog is asked for again when it is older than this.
@@ -30,6 +30,9 @@ const COVER_RADIUS: f32 = 5.0;
 #[derive(Default)]
 pub struct Mods {
     catalog: Vec<Mod>,
+    categories: Vec<Category>,
+    /// The one that is shown. Empty for all the mods.
+    category: String,
     loaded: Option<Instant>,
     is_loading: bool,
     game: Game,
@@ -186,6 +189,19 @@ impl Mods {
         });
         listed.chain(others).collect()
     }
+
+    /// Of the catalog, without the ones that have nothing to show.
+    fn category_rows(&self, language: Language) -> Vec<ModCategory> {
+        let categories = self.categories.iter().map(|category| {
+            let mods = self.catalog.iter().filter(|found| category.mods.contains(&found.id));
+            ModCategory {
+                id: category.id.as_str().into(),
+                name: category.name(language).into(),
+                count: mods.count() as i32,
+            }
+        });
+        categories.filter(|category| category.count > 0).collect()
+    }
 }
 
 fn format_size(bytes: u64, language: Language) -> String {
@@ -208,6 +224,11 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     window.on_uninstall_mod(move |id| handler.uninstall_mod(&id));
     let handler = ui.clone();
     window.on_retry_mods(move || handler.load_catalog());
+    let handler = ui.clone();
+    window.on_choose_mod_category(move |id| {
+        handler.state.borrow_mut().mods.category = id.into();
+        handler.refresh_mods();
+    });
     let handler = ui.clone();
     window.on_restart_as_admin(move || handler.restart_as_admin());
     let weak = window.as_weak();
@@ -299,7 +320,7 @@ impl Ui {
         });
     }
 
-    fn catalog_loaded(&self, result: Result<Vec<Mod>>) {
+    fn catalog_loaded(&self, result: Result<Catalog>) {
         let is_visible = {
             let mut state = self.state.borrow_mut();
             let is_visible = state.tab == TAB_MODS;
@@ -307,7 +328,8 @@ impl Ui {
             mods.is_loading = false;
             match result {
                 Ok(catalog) => {
-                    mods.catalog = catalog;
+                    mods.catalog = catalog.mods;
+                    mods.categories = catalog.categories;
                     mods.loaded = Some(Instant::now());
                 }
                 Err(error) => {
@@ -354,10 +376,8 @@ impl Ui {
         let state = self.state.borrow();
         let (data, mods) = (&state.store.data, &state.mods);
         let language = Language::from_code(&data.language);
-        let rows = mods.rows(language);
-        // Changing them one by one keeps what each card was asking.
-        let is_same_list = rows.len() == self.mods.row_count()
-            && rows.iter().zip(self.mods.iter()).all(|(new, old)| new.id == old.id);
+        let mut rows = mods.rows(language);
+        let total = rows.len();
         let is_shown = |row: &&ModRow| row.id == window.get_shown_mod().id;
         if let Some(row) = rows.iter().find(is_shown) {
             window.set_shown_mod(row.clone());
@@ -365,6 +385,20 @@ impl Ui {
         let has_update =
             |row: &&ModRow| matches!(row.state, ModState::Outdated | ModState::OtherSamp);
         let updates = rows.iter().filter(has_update).count();
+        let categories = mods.category_rows(language);
+        // The one that was chosen may have left the repository.
+        let category = categories.iter().find(|category| category.id == mods.category.as_str());
+        let category = category.map(|category| category.id.clone()).unwrap_or_default();
+        if let Some(chosen) = mods.categories.iter().find(|found| found.id == category.as_str()) {
+            rows.retain(|row| chosen.mods.contains(row.id.as_str()));
+        }
+        let previous: Vec<_> = window.get_mod_categories().iter().collect();
+        if previous != categories {
+            window.set_mod_categories(Rc::new(VecModel::from(categories)).into());
+        }
+        // Changing them one by one keeps what each card was asking.
+        let is_same_list = rows.len() == self.mods.row_count()
+            && rows.iter().zip(self.mods.iter()).all(|(new, old)| new.id == old.id);
         if is_same_list {
             for (index, row) in rows.into_iter().enumerate() {
                 if self.mods.row_data(index).as_ref() != Some(&row) {
@@ -380,6 +414,8 @@ impl Ui {
             status.has_game = mods.game.exists;
             status.samp = mods.game.samp.unwrap_or_default().into();
             status.updates = updates as i32;
+            status.total = total as i32;
+            status.category = category;
             status.is_loading = mods.is_loading;
         });
     }
@@ -684,6 +720,20 @@ mod tests {
         let included = (ModState::Included, "pack");
         assert_eq!(states[..4], [included, absent, included, absent]);
         assert_eq!(states[4].1, "");
+    }
+
+    #[test]
+    fn only_shows_categories_with_mods() {
+        let category = |id: &str, mods: &[&str]| {
+            let content = serde_json::json!({ "id": id, "name": { "en": id }, "mods": mods });
+            serde_json::from_value(content).unwrap()
+        };
+        let mut found = mods(&[]);
+        found.categories =
+            vec![category("b", &["fix", "cleo", "gone"]), category("empty", &["gone"])];
+        let rows = found.category_rows(Language::Spanish);
+        let rows: Vec<_> = rows.iter().map(|row| (row.name.as_str(), row.count)).collect();
+        assert_eq!(rows, [("b", 2)]);
     }
 
     #[test]

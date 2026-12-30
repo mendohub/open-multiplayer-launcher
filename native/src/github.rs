@@ -21,6 +21,7 @@ const TEST_SERVER: Option<&str> = option_env!("OMP_LAUNCHER_TEST_SERVER");
 const TIMEOUT: Duration = Duration::from_secs(20);
 const PER_PAGE: usize = 100;
 const MAX_PAGES: usize = 5;
+const MAX_FILE_SIZE: u64 = 256 * 1024;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(default)]
@@ -68,21 +69,38 @@ pub fn releases(repository: &str) -> Result<Vec<Release>> {
     Ok(found)
 }
 
+/// Content of a small file of the repository. `None` when it is not there.
+pub fn file(repository: &str, name: &str) -> Result<Option<Vec<u8>>> {
+    let url = format!("{}/repos/{repository}/contents/{name}", api());
+    let Some(mut response) = request(&url, "application/vnd.github.raw+json")? else {
+        return Ok(None);
+    };
+    let body = response.body_mut().with_config().limit(MAX_FILE_SIZE);
+    body.read_to_vec().map(Some).map_err(|error| LauncherError::Network(error.to_string()))
+}
+
 fn api() -> &'static str {
     TEST_SERVER.unwrap_or("https://api.github.com")
 }
 
 fn get<T: serde::de::DeserializeOwned>(url: &str) -> Result<Option<T>> {
+    let Some(mut response) = request(url, "application/vnd.github+json")? else {
+        return Ok(None);
+    };
+    let content = response.body_mut().read_json();
+    content.map(Some).map_err(|error| LauncherError::Network(error.to_string()))
+}
+
+fn request(url: &str, accept: &str) -> Result<Option<ureq::http::Response<ureq::Body>>> {
     let response = net::agent(Some(TIMEOUT))
         .get(url)
-        .header("Accept", "application/vnd.github+json")
+        .header("Accept", accept)
         .header("X-GitHub-Api-Version", "2022-11-28")
         .call();
-    let network = |error: ureq::Error| LauncherError::Network(error.to_string());
     match response {
-        Ok(mut response) => response.body_mut().read_json().map(Some).map_err(network),
+        Ok(response) => Ok(Some(response)),
         Err(ureq::Error::StatusCode(404)) => Ok(None),
-        Err(error) => Err(network(error)),
+        Err(error) => Err(LauncherError::Network(error.to_string())),
     }
 }
 
