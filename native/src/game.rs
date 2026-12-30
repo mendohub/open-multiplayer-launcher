@@ -1,5 +1,6 @@
 //! Starts GTA San Andreas connected to a server.
 
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::Ipv4Addr;
@@ -16,8 +17,10 @@ use crate::errors::*;
 use crate::files::ClientFiles;
 use crate::inject::Patch;
 use crate::texts::Language;
-use crate::{inject, omp_client};
+use crate::{dx11, inject, omp_client};
 
+/// Compatibility settings of Windows for the programs that are opened.
+const COMPATIBILITY_VARIABLE: &str = "__COMPAT_LAYER";
 const MODEL_CACHE_VALUE: &str = "model_cache";
 const MAX_MODEL_CACHE_LEN: usize = 240;
 
@@ -75,6 +78,8 @@ pub struct Launch {
     pub language: Language,
     /// Start without the loading screen of the game.
     pub skip_loading: bool,
+    /// SHA-256 of ModernRender, to load it too.
+    pub dx11: Option<String>,
 }
 
 pub fn has_game(dir: &Path) -> bool {
@@ -199,7 +204,17 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
         command.args(["-z", &launch.password]);
     }
 
-    let mut game = inject::start(&mut command, &samp)?;
+    let dx11 = launch
+        .dx11
+        .as_deref()
+        .and_then(|sha256| dx11::plugin(&launch.data_dir, &launch.game_dir, sha256));
+    if dx11.is_some() {
+        command.env(
+            COMPATIBILITY_VARIABLE,
+            with_real_screen_size(std::env::var_os(COMPATIBILITY_VARIABLE)),
+        );
+    }
+    let mut game = inject::start(&mut command, &samp, dx11.as_deref())?;
     if launch.skip_loading {
         for patch in &NO_LOADING_SCREEN {
             if let Err(error) = inject::apply(&game, patch) {
@@ -212,6 +227,18 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     }
     info!("Game started");
     Ok(game)
+}
+
+/// ModernRender closes the game when Windows scales the screen, unless the game
+/// is told the real size of it. This only lasts while the game is open, and
+/// what the user chose in the properties of the game is kept.
+fn with_real_screen_size(current: Option<OsString>) -> OsString {
+    let mut settings = current.unwrap_or_default();
+    if !settings.is_empty() {
+        settings.push(" ");
+    }
+    settings.push("HIGHDPIAWARE");
+    settings
 }
 
 /// Gives back to Windows the memory that the launcher does not need while the

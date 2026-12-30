@@ -79,6 +79,11 @@ impl ClientFiles {
         self.root.join("mods")
     }
 
+    /// Where ModernRender goes, along with its settings and its log.
+    pub fn dx11(&self) -> PathBuf {
+        self.root.join("modernrender")
+    }
+
     /// Folder where that verified installer is.
     pub fn installer(
         &self,

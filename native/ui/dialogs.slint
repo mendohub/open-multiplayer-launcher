@@ -663,6 +663,8 @@ export component SettingsWindow inherits Modal {
     in-out property <string> model-cache;
     in property <bool> links-enabled;
     in property <bool> skip-loading;
+    in property <bool> dx11;
+    in property <bool> dx11-busy;
     in property <bool> auto-update;
     in property <bool> auto-mods;
     in property <int> language;
@@ -676,6 +678,7 @@ export component SettingsWindow inherits Modal {
     callback import-favorites;
     callback toggle-links;
     callback toggle-skip-loading;
+    callback toggle-dx11;
     callback toggle-auto-update;
     callback toggle-auto-mods;
 
@@ -838,6 +841,20 @@ export component SettingsWindow inherits Modal {
                         Switch {
                             checked: root.skip-loading;
                             clicked => { root.toggle-skip-loading(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/speed.svg");
+                        name: App.texts.dx11;
+                        hint: root.dx11-busy ? App.texts.dx11-busy
+                            : App.texts.dx11-hint;
+
+                        Switch {
+                            checked: root.dx11 || root.dx11-busy;
+                            clicked => { root.toggle-dx11(); }
                         }
                     }
                 }

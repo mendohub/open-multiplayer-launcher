@@ -60,6 +60,9 @@ pub struct Data {
     /// The links open this launcher, so they have to follow it when it moves.
     pub open_links: bool,
     pub skip_loading_screen: bool,
+    pub dx11: bool,
+    /// Of the file that was downloaded and checked.
+    pub dx11_sha256: String,
     pub auto_update_launcher: bool,
     /// Of the active profile.
     pub auto_update_mods: bool,
@@ -116,6 +119,10 @@ impl Store {
 }
 
 impl Data {
+    pub fn dx11_to_load(&self) -> Option<String> {
+        self.dx11.then(|| self.dx11_sha256.clone())
+    }
+
     pub fn add_recent_nickname(&mut self, name: &str) {
         self.recent_nicknames.retain(|other| !other.eq_ignore_ascii_case(name));
         self.recent_nicknames.insert(0, name.to_string());

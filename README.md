@@ -254,7 +254,12 @@ Cada mod muestra su portada, su información y las versiones de SA-MP compatible
 
 ### A tu manera
 
-Salta la pantalla de carga del juego, o deja que el launcher y los mods se actualicen solos. Las tres opciones vienen apagadas.
+Salta la pantalla de carga del juego, dibújalo con DirectX 11, o deja que el launcher y los mods se actualicen solos. Las cuatro opciones vienen apagadas.
+
+**DirectX 11 (experimental)** usa [ModernRender](https://github.com/mendohub/ModernRender) para dibujar el juego con DirectX 11 y ganar FPS, sin telemetría. El launcher lo descarga al activar la opción, comprueba su SHA-256 y lo carga desde su propia carpeta, sin añadir nada a la del juego. Necesita una tarjeta gráfica compatible con DirectX 11 y un `gta_sa.exe` 1.0 US. Se configura en el juego con `/mr menu`.
+
+> [!WARNING]
+> ModernRender cambia cómo funciona el juego por dentro. Algunos servidores podrían expulsarte o sancionarte por usarlo: consulta sus reglas antes de activarlo.
 
 <div align="center">
 <img src="./docs/images/es/settings.png" alt="Ajustes, sección Funciones" width="850">
@@ -302,7 +307,7 @@ Busca una versión nueva del launcher al abrirse, y de los mods al entrar en su 
 <summary><b>¿Modifica el juego?</b></summary>
 <br>
 
-Solo cuando tú instalas SA-MP o un mod. La opción de saltar la pantalla de carga actúa en la memoria mientras el juego arranca, sin cambiar ningún archivo.
+Solo cuando tú instalas SA-MP o un mod. La opción de saltar la pantalla de carga actúa en la memoria mientras el juego arranca, sin cambiar ningún archivo. ModernRender también actúa solo en la memoria.
 
 El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de cargarla: no tiene el launcher dentro del juego (F9), sus opciones están en el menú de pausa, y se corrige su pantalla de carga, que podía quedar en negro. Los detalles están en `native/src/omp_client.rs`.
 
@@ -367,6 +372,7 @@ Para publicar una versión del launcher o un mod, lee [docs/publicar.md](./docs/
 - El código original es del equipo de [open.mp](https://github.com/openmultiplayer), y su historial está en el [repositorio original](https://github.com/openmultiplayer/launcher).
 - Se distribuye según [`LICENSE`](./LICENSE): MPL-2.0 con condiciones adicionales sobre la marca. No cambies el nombre ni la imagen del launcher sin permiso por escrito de open.mp, y conserva los avisos de derechos de autor, licencia y atribución.
 - La fuente es [Montserrat](https://github.com/JulietaUla/Montserrat), con la [SIL Open Font License](./native/ui/fonts/OFL.txt).
+- [ModernRender](https://github.com/mendohub/ModernRender) no va dentro del launcher: se descarga aparte y tiene su propia licencia, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es), que no permite el uso comercial. Su código, su licencia y sus créditos están en su repositorio.
 
 ### Hecho con Slint
 

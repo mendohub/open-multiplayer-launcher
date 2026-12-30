@@ -1,15 +1,16 @@
 # Publicar versiones del launcher y mods
 
-El launcher lee los releases de dos repositorios, escritos en `native/src/github.rs`:
+El launcher lee los releases de tres repositorios, escritos en `native/src/github.rs`:
 
 | Repositorio | Qué contiene |
 |---|---|
 | `mendohub/open-multiplayer-launcher` | Versiones del launcher |
 | `mendohub/open-multiplayer-launcher-mods` | Mods |
+| `mendohub/ModernRender` | ModernRender, que dibuja el juego con DirectX 11 |
 
-**Los dos tienen que ser públicos.** GitHub no muestra los releases de un repositorio privado, y el launcher se comporta como si no hubiera ninguno. Nunca se lee nada de los repositorios de open.mp.
+**Los tres tienen que ser públicos.** GitHub no muestra los releases de un repositorio privado, y el launcher se comporta como si no hubiera ninguno. Nunca se lee nada de los repositorios de open.mp.
 
-En ambos casos se ignoran los borradores (*draft*) y los marcados como *pre-release*: sirven para preparar algo sin que le llegue a nadie. GitHub calcula solo el SHA-256 de cada archivo que subes, y el launcher no usa nada que no coincida.
+En todos se ignoran los borradores (*draft*) y los marcados como *pre-release*: sirven para preparar algo sin que le llegue a nadie. GitHub calcula solo el SHA-256 de cada archivo que subes, y el launcher no usa nada que no coincida.
 
 ## Una versión del launcher
 
@@ -21,6 +22,17 @@ En ambos casos se ignoran los borradores (*draft*) y los marcados como *pre-rele
 6. Escribe las novedades en la descripción: se ven en la ventana de la actualización.
 
 Se ofrece a quien tenga un número menor. Si olvidas el paso 1, quien ya tenga ese mismo archivo no volverá a recibirlo.
+
+## Una versión de ModernRender
+
+El launcher descarga el archivo `ModernRender.asi` del último release, y lo busca de nuevo cada vez que alguien activa la opción.
+
+1. Comprueba que el código no abre ninguna conexión de red, y actualiza en su `README.md` la lista de cambios.
+2. Haz commit de todo y ejecuta su `build.bat`: el commit queda escrito en el archivo, y la licencia pide publicar justo ese código.
+3. Prueba `build/ModernRender.asi` entrando al juego, también con la pantalla escalada (125 %) y en una copia del juego que nunca se haya abierto.
+4. Crea un release y adjunta `build/ModernRender.asi`, sin cambiarle el nombre.
+
+Su licencia (CC BY-NC-SA 4.0) no permite el uso comercial: con ella, el launcher no puede cobrar nada. También obliga a conservar su archivo `LICENSE` y los avisos de copyright del código.
 
 ## Un mod
 
