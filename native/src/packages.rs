@@ -175,7 +175,7 @@ impl Manifest {
 }
 
 impl Installed {
-    fn has(&self, path: &str) -> bool {
+    pub fn has(&self, path: &str) -> bool {
         self.files.iter().any(|file| is_same(&file.path, path))
     }
 }

@@ -149,6 +149,9 @@ export struct Texts {
     mods-failed: string,
     mods-empty: string,
     mod-detected: string,
+    mod-included: string,
+    mod-included-in: string,
+    mod-in-pack: string,
     mod-damaged: string,
     mod-outdated: string,
     mod-unlisted: string,
@@ -325,7 +328,7 @@ export struct Texts {
 
 // Unlisted: it was installed, but it is not in the catalog anymore.
 // Other-samp: it has files for each SA-MP, and the game has changed its own.
-export enum ModState { absent, detected, installed, outdated, other-samp, damaged, unlisted }
+export enum ModState { absent, detected, included, installed, outdated, other-samp, damaged, unlisted }
 
 export struct ModRow {
     id: string,
@@ -345,6 +348,8 @@ export struct ModRow {
     requires: string,
     size: string,
     cover: image,
+    // The installed pack that already has it.
+    pack: string,
     state: ModState,
 }
 

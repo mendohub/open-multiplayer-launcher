@@ -4,7 +4,7 @@ import { App, ErrorBox, Fact, Icon, IconBox, InstallButton, Label, Modal, ModRow
 component Badge inherits Rectangle {
     in property <ModState> state;
 
-    private property <bool> fine: root.state == ModState.installed || root.state == ModState.unlisted;
+    private property <bool> fine: root.state == ModState.installed || root.state == ModState.included || root.state == ModState.unlisted;
     private property <color> tone: root.fine ? #7af1aa : root.state == ModState.outdated ? Theme.accent : #f5a04a;
 
     width: content.preferred-width;
@@ -31,7 +31,8 @@ component Badge inherits Rectangle {
         }
 
         Label {
-            text: root.fine ? App.texts.installed
+            text: root.state == ModState.included ? App.texts.mod-included
+                : root.fine ? App.texts.installed
                 : root.state == ModState.outdated ? App.texts.mod-outdated
                 : root.state == ModState.other-samp ? App.texts.mod-other-samp
                 : root.state == ModState.damaged ? App.texts.mod-damaged
@@ -54,7 +55,7 @@ component ModCard inherits Rectangle {
 
     private property <bool> is-current: root.status.busy && root.status.current == root.mod.id;
     private property <bool> enabled: root.status.has-game && !root.status.busy;
-    private property <bool> has-files: root.mod.state != ModState.absent && root.mod.state != ModState.detected;
+    private property <bool> has-files: root.mod.installed-version != "";
     // The second click is the one that does it.
     private property <bool> confirm-install;
     private property <bool> confirm-uninstall;
@@ -184,16 +185,18 @@ component ModCard inherits Rectangle {
             height: 33px;
             spacing: 8px;
 
-            if root.mod.state != ModState.unlisted: InstallButton {
+            // With both, only the pack is repaired or updated.
+            if root.mod.state != ModState.unlisted && !(root.mod.state == ModState.included && root.has-files): InstallButton {
                 horizontal-stretch: 1;
                 // The same width as the other one.
                 preferred-width: 0;
-                main: root.mod.state != ModState.installed;
-                enabled: root.enabled && !root.mod.unavailable;
+                main: root.mod.state != ModState.installed && root.mod.state != ModState.included;
+                enabled: root.enabled && !root.mod.unavailable && root.mod.state != ModState.included;
                 running: root.is-current;
                 progress: root.status.progress;
                 working: root.has-files ? App.texts.mod-working : App.texts.installing;
-                text: root.confirm-install ? App.texts.mod-install-anyway
+                text: root.mod.state == ModState.included ? App.texts.mod-included-in + " " + root.mod.pack
+                    : root.confirm-install ? App.texts.mod-install-anyway
                     : root.mod.state == ModState.outdated || root.mod.state == ModState.other-samp ? App.texts.update
                     : root.has-files ? App.texts.repair
                     : App.texts.install;
@@ -391,6 +394,13 @@ export component ModWindow inherits Modal {
         icon: @image-url("icons/folder.svg");
         name: App.texts.mod-installed-version;
         value: root.mod.installed-version;
+    }
+
+    if root.mod.pack != "": Label {
+        min-width: 0;
+        text: App.texts.mod-in-pack + " " + root.mod.pack;
+        font-size: 13px;
+        wrap: word-wrap;
     }
 
     if root.mod.incompatible: Label {

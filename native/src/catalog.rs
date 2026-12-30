@@ -46,6 +46,8 @@ pub struct Info {
     pub samp: Vec<String>,
     /// Other mods that it needs.
     pub requires: Vec<String>,
+    /// It has other mods of the catalog inside.
+    pub pack: bool,
     /// Files, or folders ending in `/`, that the user changes.
     pub keep: Vec<String>,
     /// Files that show that the game has it, even if something else put it.
@@ -231,6 +233,17 @@ fn cached(dir: &Path, asset: &Asset, extension: &str, max_size: u64) -> Result<P
 }
 
 impl Mod {
+    #[cfg(test)]
+    pub fn for_tests(id: &str, info: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            version: "1".to_string(),
+            info: Info::parse(info.as_bytes()).unwrap(),
+            package: Asset::default(),
+            cover: None,
+        }
+    }
+
     pub fn cover(&self, dir: &Path) -> Result<Option<PathBuf>> {
         let Some(asset) = &self.cover else { return Ok(None) };
         cached(dir, asset, self.cover_extension(asset), MAX_COVER_SIZE).map(Some)

@@ -75,13 +75,6 @@ impl Game {
     fn find(&self, id: &str) -> Option<&(Installed, bool)> {
         self.installed.iter().find(|(installed, _)| installed.id == id)
     }
-
-    /// Installed mods that need that one.
-    fn users_of(&self, id: &str) -> Vec<&str> {
-        let installed = self.installed.iter().map(|(installed, _)| installed);
-        let users = installed.filter(|other| other.requires.iter().any(|required| required == id));
-        users.map(|other| other.name.as_str()).collect()
-    }
 }
 
 /// The version of SA-MP of a game. `None` when it is not known.
@@ -95,6 +88,35 @@ fn samp_of(game_dir: &Path) -> Option<&'static str> {
 }
 
 impl Mods {
+    /// The installed pack that put that mod in the game.
+    fn pack_with(&self, id: &str) -> Option<&Installed> {
+        let files = &self.catalog.iter().find(|found| found.id == id)?.info.detect;
+        let is_pack = |id: &str| self.catalog.iter().any(|other| other.id == id && other.info.pack);
+        let mut installed = self.game.installed.iter().map(|(installed, _)| installed);
+        installed.find(|other| {
+            other.id != id
+                && is_pack(&other.id)
+                && !files.is_empty()
+                && files.iter().all(|file| other.has(file))
+        })
+    }
+
+    /// Installed mods that need that one, or something that only it has.
+    fn users_of(&self, id: &str) -> Vec<&str> {
+        let is_needed = |required: &String| {
+            let pack = self.pack_with(required);
+            if required == id {
+                pack.is_none()
+            } else {
+                pack.is_some_and(|pack| pack.id == id) && self.game.find(required).is_none()
+            }
+        };
+        let installed = self.game.installed.iter().map(|(installed, _)| installed);
+        let users =
+            installed.filter(|other| other.id != id && other.requires.iter().any(is_needed));
+        users.map(|other| other.name.as_str()).collect()
+    }
+
     /// There is another package, which has something for the SA-MP of the game.
     fn is_outdated(&self, found: &Mod) -> bool {
         found.info.variant_for(self.game.samp).is_some()
@@ -119,7 +141,9 @@ impl Mods {
     fn rows(&self, language: Language) -> Vec<ModRow> {
         let listed = self.catalog.iter().map(|found| {
             let installed = self.game.find(&found.id);
+            let pack = self.pack_with(&found.id);
             let state = match installed {
+                _ if pack.is_some() => ModState::Included,
                 Some((_, false)) => ModState::Damaged,
                 Some(_) if self.is_outdated(found) => ModState::Outdated,
                 Some(_) if self.is_for_other_samp(found) => ModState::OtherSamp,
@@ -146,6 +170,7 @@ impl Mods {
                 requires: requires.join(", ").into(),
                 size: format_size(found.package.size, language).into(),
                 cover: self.covers.get(&found.id).cloned().unwrap_or_default(),
+                pack: pack.map(|pack| pack.name.as_str().into()).unwrap_or_default(),
                 state,
             }
         });
@@ -423,8 +448,14 @@ impl Ui {
         }
         let (wanted, samp) = {
             let mods = &self.state.borrow().mods;
-            let installed =
-                mods.game.installed.iter().map(|(installed, _)| installed.id.as_str()).collect();
+            if let Some(pack) = mods.pack_with(id) {
+                return self.show_toast(Notice::Warning, |texts| {
+                    slint::format!("{} {}", texts.mod_in_pack, pack.name)
+                });
+            }
+            let has = |id: &&str| mods.game.find(id).is_some() || mods.pack_with(id).is_some();
+            let installed = mods.catalog.iter().map(|found| found.id.as_str()).filter(has);
+            let installed = installed.collect();
             let wanted = catalog::with_requirements(&mods.catalog, &installed, id);
             let wanted = wanted.map(|wanted| wanted.into_iter().cloned().collect::<Vec<_>>());
             (wanted, mods.game.samp)
@@ -451,8 +482,11 @@ impl Ui {
             }
             let mods = &mut state.mods;
             let outdated = mods.catalog.iter().filter(|found| {
-                let is_known = found.info.requires.iter().all(|id| mods.game.find(id).is_some());
-                let is_wanted = mods.is_outdated(found) || mods.is_for_other_samp(found);
+                let has =
+                    |id: &String| mods.game.find(id).is_some() || mods.pack_with(id).is_some();
+                let is_known = found.info.requires.iter().all(has);
+                let is_wanted = (mods.is_outdated(found) || mods.is_for_other_samp(found))
+                    && mods.pack_with(&found.id).is_none();
                 is_wanted && is_known && !mods.tried.contains(&attempt(found, mods.game.samp))
             });
             outdated.cloned().collect()
@@ -508,8 +542,8 @@ impl Ui {
             return;
         }
         let (game_dir, users) = {
-            let game = &self.state.borrow().mods.game;
-            (game.dir.clone(), game.users_of(id).join(", "))
+            let mods = &self.state.borrow().mods;
+            (mods.game.dir.clone(), mods.users_of(id).join(", "))
         };
         if !users.is_empty() {
             return self.show_toast(Notice::Warning, |texts| {
@@ -606,5 +640,61 @@ mod tests {
         assert_eq!(format_size(300 * 1024, Language::Spanish), "300 KB");
         assert_eq!(format_size(1_625_293, Language::Spanish), "1,6 MB");
         assert_eq!(format_size(1_625_293, Language::English), "1.6 MB");
+    }
+
+    fn mods(installed: &[(&str, &[&str], &str)]) -> Mods {
+        let a_mod = |id: &str, info: &str| Mod::for_tests(id, info);
+        let installed = installed.iter().map(|(id, files, requires)| {
+            let files: Vec<_> = files.iter().map(|f| serde_json::json!({ "path": f })).collect();
+            let requires: Vec<_> = requires.split_whitespace().collect();
+            let content = serde_json::json!({
+                "id": id, "name": id, "files": files, "requires": requires
+            });
+            (serde_json::from_value(content).unwrap(), true)
+        });
+        Mods {
+            catalog: vec![
+                a_mod("cleo", r#"{"name": "a", "detect": ["CLEO.asi"]}"#),
+                a_mod("fix", r#"{"name": "a", "detect": ["modloader/fix.asi"]}"#),
+                a_mod("loader", r#"{"name": "a", "detect": ["loader.dll"]}"#),
+                a_mod("other", r#"{"name": "a"}"#),
+                a_mod("pack", r#"{"name": "a", "pack": true, "detect": ["pack.asi"]}"#),
+            ],
+            game: Game { installed: installed.collect(), ..Default::default() },
+            ..Default::default()
+        }
+    }
+
+    const PACK: (&str, &[&str], &str) = ("pack", &["pack.asi", "cleo.asi", "loader.dll"], "");
+
+    #[test]
+    fn knows_what_a_pack_has() {
+        let has_pack = |mods: &Mods, id: &str| mods.pack_with(id).is_some();
+        let found = mods(&[PACK]);
+        assert!(has_pack(&found, "cleo") && has_pack(&found, "loader"));
+        assert!(!["fix", "other", "pack", "unknown"].iter().any(|id| has_pack(&found, id)));
+        // It has the file of another one, but it is not a pack.
+        let found = mods(&[("cleo", &["CLEO.asi", "loader.dll"], "")]);
+        assert!(!has_pack(&found, "loader") && !has_pack(&found, "cleo"));
+        assert!(!has_pack(&mods(&[]), "cleo"));
+
+        let states: Vec<_> = mods(&[PACK]).rows(Language::English);
+        let states: Vec<_> = states.iter().map(|row| (row.state, row.pack.as_str())).collect();
+        let absent = (ModState::Absent, "");
+        let included = (ModState::Included, "pack");
+        assert_eq!(states[..4], [included, absent, included, absent]);
+        assert_eq!(states[4].1, "");
+    }
+
+    #[test]
+    fn a_pack_stays_while_something_needs_what_it_has() {
+        const USER: (&str, &[&str], &str) = ("user", &["user.asi"], "cleo");
+        const CLEO: (&str, &[&str], &str) = ("cleo", &["CLEO.asi"], "");
+        assert_eq!(mods(&[PACK, USER]).users_of("pack"), ["user"]);
+        assert_eq!(mods(&[CLEO, USER]).users_of("cleo"), ["user"]);
+        // The other one is still there.
+        assert!(mods(&[PACK, CLEO, USER]).users_of("pack").is_empty());
+        assert!(mods(&[PACK, CLEO, USER]).users_of("cleo").is_empty());
+        assert!(mods(&[PACK, USER]).users_of("user").is_empty());
     }
 }
