@@ -4,7 +4,7 @@
 
 # Open Multiplayer Launcher
 
-**A portable, fast and lightweight launcher to play on SA-MP and open.mp servers**
+**A portable, fast and lightweight launcher, made in Rust, to play on SA-MP and open.mp servers**
 
 [Español](./README.md) · **English**
 
@@ -14,7 +14,7 @@
 ![Portable](https://img.shields.io/badge/portable-13%20MB-897AF1?style=flat-square)
 [![License](https://img.shields.io/badge/license-MPL--2.0%20%2B%20trademark-897AF1?style=flat-square)](./LICENSE)
 
-[**Download**](https://github.com/mendohub/open-multiplayer-launcher/releases) · [Features](#features) · [Mods](#mods) · [FAQ](#faq) · [Build](#build)
+[**Download**](https://github.com/mendohub/open-multiplayer-launcher/releases) · [Features](#features) · [Performance](#performance) · [Mods](#mods) · [FAQ](#faq) · [Build](#build)
 
 <img src="./docs/images/en/servers.png" alt="Server list, with the players, rules and ping of the selected server" width="900">
 
@@ -68,6 +68,34 @@ Also:
 - **Links** `samp://` and `omp://`, if you enable them in Settings > Advanced.
 - **Imports** the settings and favorites of the original launcher, and the nickname and folder of SA-MP, the first time you open it.
 - **Three languages:** English, Spanish and Portuguese.
+
+## Performance
+
+**The whole launcher is native code written in Rust, including the interface.** The original one already uses Rust inside, but its interface is a web page made with React, and it opens a browser, WebView2, to show it. Here [Slint](https://slint.dev) draws it in the same process, without a browser or JavaScript.
+
+That leaves more memory and processor free for the game:
+
+| | Original launcher 1.8.0 | This launcher | Difference |
+|---|:---:|:---:|:---:|
+| **Memory** with the list open | 170 MB | **8.5 MB** | 20 times less |
+| **Memory** minimized | 152 MB | **5.8 MB** | 26 times less |
+| **Processor** with the list open | 1.4% | **0.1%** | 10 times less |
+| **Processor** minimized | 0.5% | **0%** | |
+| **Processes** | 7 | **1** | |
+| **Executable** | 8.9 MB, and needs WebView2 | 13 MB, with nothing else | |
+
+<details>
+<summary><b>How was it measured?</b></summary>
+<br>
+
+- **When and where:** on December 29, 2026, on Windows 11 with a Ryzen 3 3200G. The values change on other computers.
+- **Versions:** the official 1.8.0 executable of open.mp and version 0.1.0 of this launcher.
+- **Conditions:** both with the full server list, none selected, and a 1000 × 700 window. After waiting 15 seconds, they were measured for 16 seconds, and 10 more while minimized.
+- **Values:** the average of three alternating runs of each one. They add up all of their processes, including the ones of WebView2.
+- **Memory:** the private working set, which Task Manager shows as "Memory". The committed memory was 441 MB in the original one and 12 MB in this one.
+- **Processor:** out of the total of the four cores.
+
+</details>
 
 ## Download
 

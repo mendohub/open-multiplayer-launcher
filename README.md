@@ -4,7 +4,7 @@
 
 # Open Multiplayer Launcher
 
-**Un launcher portable, rápido y liviano para jugar en servidores de SA-MP y open.mp**
+**Un launcher portable, rápido y liviano, hecho en Rust, para jugar en servidores de SA-MP y open.mp**
 
 **Español** · [English](./README.en.md)
 
@@ -14,7 +14,7 @@
 ![Portable](https://img.shields.io/badge/portable-13%20MB-897AF1?style=flat-square)
 [![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
 
-[**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases) · [Funciones](#funciones) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
+[**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases) · [Funciones](#funciones) · [Rendimiento](#rendimiento) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
 
 <img src="./docs/images/es/servers.png" alt="Lista de servidores, con los jugadores, las reglas y el ping del servidor elegido" width="900">
 
@@ -68,6 +68,34 @@ Además:
 - **Enlaces** `samp://` y `omp://`, si los activas en Ajustes > Avanzado.
 - **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.
 - **Tres idiomas:** español, inglés y portugués.
+
+## Rendimiento
+
+**Todo el launcher es código nativo en Rust, también la interfaz.** El original ya usa Rust por dentro, pero su interfaz es una página web hecha con React, y para mostrarla abre un navegador, WebView2. Aquí la dibuja [Slint](https://slint.dev) en el mismo proceso, sin navegador ni JavaScript.
+
+Así quedan más memoria y más procesador libres para el juego:
+
+| | Launcher original 1.8.0 | Este launcher | Diferencia |
+|---|:---:|:---:|:---:|
+| **Memoria** con la lista abierta | 170 MB | **8,5 MB** | 20 veces menos |
+| **Memoria** minimizado | 152 MB | **5,8 MB** | 26 veces menos |
+| **Procesador** con la lista abierta | 1,4 % | **0,1 %** | 10 veces menos |
+| **Procesador** minimizado | 0,5 % | **0 %** | |
+| **Procesos** | 7 | **1** | |
+| **Ejecutable** | 8,9 MB, y necesita WebView2 | 13 MB, sin nada más | |
+
+<details>
+<summary><b>¿Cómo se midió?</b></summary>
+<br>
+
+- **Cuándo y dónde:** el 29 de diciembre de 2026, en Windows 11 con un Ryzen 3 3200G. En otra PC los valores cambian.
+- **Versiones:** el ejecutable oficial 1.8.0 de open.mp y la versión 0.1.0 de este launcher.
+- **Condiciones:** los dos con la lista completa de servidores, sin ninguno elegido y con la ventana de 1000 × 700. Tras 15 segundos de espera se midieron durante 16 segundos, y 10 más minimizados.
+- **Valores:** el promedio de tres pruebas de cada uno, alternadas. Suman todos sus procesos, incluidos los de WebView2.
+- **Memoria:** el espacio de trabajo privado, lo que el Administrador de tareas muestra como «Memoria». La reservada fue de 441 MB en el original y de 12 MB en este.
+- **Procesador:** sobre el total de los cuatro núcleos.
+
+</details>
 
 ## Descargar
 
