@@ -173,9 +173,14 @@ pub fn load(dir: &Path) -> Result<Vec<Mod>> {
             }
         }
     }
-    mods.sort_by_key(|found| found.info.name.to_lowercase());
+    sort(&mut mods);
     remove_unused(dir, &mods, &candidates);
     Ok(mods)
+}
+
+/// The packs go first, and the rest by name.
+fn sort(mods: &mut [Mod]) {
+    mods.sort_by_key(|found| (!found.info.pack, found.info.name.to_lowercase()));
 }
 
 struct Candidate<'a> {
@@ -355,6 +360,17 @@ mod tests {
         let releases = ["cleo-5.0", "moonloader-0.26", "cleo-4.4", "v1"].map(release);
         let found: Vec<_> = newest(&releases).iter().map(|c| (c.id, c.version)).collect();
         assert_eq!(found, [("cleo", "5.0"), ("moonloader", "0.26")]);
+    }
+
+    #[test]
+    fn packs_go_first() {
+        let mut mods = vec![
+            Mod::for_tests("c", r#"{"name": "cleo"}"#),
+            Mod::for_tests("e", r#"{"name": "Essentials", "pack": true}"#),
+            Mod::for_tests("b", r#"{"name": "Browser"}"#),
+        ];
+        sort(&mut mods);
+        assert_eq!(mods.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["e", "b", "c"]);
     }
 
     #[test]
