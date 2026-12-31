@@ -291,7 +291,7 @@ There is no telemetry. It only uses the network for this:
 | Server list | `api.open.mp` and [SAMonitor](https://sam.markski.ar). If one fails, it uses the other |
 | `omp-client.dll` and SA-MP | `assets.open.mp`. Their MD5 is checked |
 | DirectX and Visual C++ | `download.microsoft.com` and `download.visualstudio.microsoft.com`. Their MD5 is checked and Windows asks for permission |
-| New versions and mods | The releases of this project on GitHub, never the ones of open.mp. Their SHA-256 is checked |
+| New versions and mods | The releases of this project on GitHub and, for ModernCore, the ones of its author. Never the ones of open.mp. Their SHA-256 is checked |
 | Ping, players and rules | Directly from each server |
 
 It looks for a new version of the launcher when it opens, and of the mods when you open their tab or if the game has some installed.

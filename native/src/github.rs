@@ -1,5 +1,6 @@
-//! The releases of this fork in GitHub: the ones of the launcher and the ones
-//! of the mods. Those of open.mp are never read: they are of another launcher.
+//! The releases that are read from GitHub: the ones of the launcher and of the
+//! mods of this fork, and the ones of the authors of some of those mods. Those
+//! of open.mp are never read: they are of another launcher.
 
 use std::path::Path;
 use std::time::Duration;
@@ -12,6 +13,10 @@ use crate::{files, net};
 /// Both have to be public, or nobody else can see their releases.
 pub const LAUNCHER: &str = "mendohub/open-multiplayer-launcher";
 pub const MODS: &str = "mendohub/open-multiplayer-launcher-mods";
+
+/// Mods that are downloaded from the repository of their author. A new one has
+/// to be added here: what is written in the information of a mod is not enough.
+const AUTHORS: [&str; 1] = ["xKumorio/ModernCore"];
 
 /// Only when building a launcher to test, which reads them from there.
 const TEST_SERVER: Option<&str> = option_env!("OMP_LAUNCHER_TEST_SERVER");
@@ -43,6 +48,11 @@ pub struct Asset {
     /// GitHub calculates it when the file is uploaded.
     digest: Option<String>,
     browser_download_url: String,
+}
+
+/// The repository of an author, if it is one of the known ones.
+pub fn author(repository: &str) -> Option<&'static str> {
+    AUTHORS.into_iter().find(|known| known.eq_ignore_ascii_case(repository))
 }
 
 /// `None` when there is none yet, or the repository is private.
@@ -158,6 +168,11 @@ pub mod tests {
         let result = good.download(MODS, &file, &|_| ());
         assert!(matches!(result, Err(LauncherError::InvalidInput(_))) && !file.exists());
         assert!(!LAUNCHER.contains("openmultiplayer") && !MODS.contains("openmultiplayer"));
+
+        assert_eq!(author("xkumorio/moderncore"), Some("xKumorio/ModernCore"));
+        for other in ["", MODS, "xKumorio/Other", "xKumorio/ModernCore/../Other"] {
+            assert_eq!(author(other), None, "{other}");
+        }
     }
 
     #[test]

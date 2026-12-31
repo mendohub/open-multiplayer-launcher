@@ -1,6 +1,8 @@
 //! The mods to choose from: each one is a release of the repository of mods.
 //! The tag has its identifier and its version, like `cleo-4.4.4`, and its
-//! files are `mod.json`, the package (.zip) and the cover (.png or .jpg).
+//! files are `mod.json`, the package (.zip) and the cover (.png or .jpg). When
+//! `mod.json` has a `source`, the package and the version are the ones of the
+//! last release of its author.
 //! `categories.json`, in the repository itself, has the categories.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -50,6 +52,8 @@ pub struct Mod {
     pub version: String,
     pub info: Info,
     pub package: Asset,
+    /// Where the package is.
+    repository: &'static str,
     cover: Option<Asset>,
 }
 
@@ -74,6 +78,10 @@ pub struct Info {
     /// For the mods that are different in each version of SA-MP: the folder of
     /// the package that has the files for it.
     pub variants: BTreeMap<String, String>,
+    /// The repository of its author, when it is downloaded from there.
+    source: String,
+    /// Text of the settings to start with, by file.
+    pub settings: BTreeMap<String, String>,
 }
 
 /// `sampfuncs-5.4.1-final` is the version `5.4.1-final` of `sampfuncs`.
@@ -174,7 +182,7 @@ impl Info {
         for version in &mut info.samp {
             *version = clean(version, 20);
         }
-        for path in &info.detect {
+        for path in info.detect.iter().chain(info.settings.keys()) {
             if packages::safe_path(path).is_none() {
                 return Err(invalid(format!("{path:?} is not allowed")));
             }
@@ -226,25 +234,31 @@ pub fn load(dir: &Path) -> Result<Catalog> {
     })
 }
 
-fn load_mods(dir: &Path) -> Result<Vec<Mod>> {
-    let list = dir.join(LIST_NAME);
-    let releases = match github::releases(github::MODS) {
+/// The last ones that could be loaded are used without a connection.
+fn releases(repository: &str, list: &Path) -> Result<Vec<Release>> {
+    match github::releases(repository) {
         Ok(releases) => {
-            let saved = fs::create_dir_all(dir)
+            let saved = list
+                .parent()
+                .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| Ok(serde_json::to_vec(&releases)?))
-                .and_then(|content| fs::write(&list, content));
+                .and_then(|content| fs::write(list, content));
             if let Err(error) = saved {
-                warn!("Could not save the list of mods: {error}");
+                warn!("Could not save the releases of {repository}: {error}");
             }
-            releases
+            Ok(releases)
         }
         Err(error) => {
-            let saved = fs::read(&list).ok().and_then(|list| serde_json::from_slice(&list).ok());
+            let saved = fs::read(list).ok().and_then(|list| serde_json::from_slice(&list).ok());
             let Some(saved) = saved else { return Err(error) };
-            warn!("Showing the last list of mods: {error}");
-            saved
+            warn!("Using the last releases of {repository}: {error}");
+            Ok(saved)
         }
-    };
+    }
+}
+
+fn load_mods(dir: &Path) -> Result<Vec<Mod>> {
+    let releases = releases(github::MODS, &dir.join(LIST_NAME))?;
     let candidates = newest(&releases);
     let mut mods = Vec::new();
     for group in candidates.chunks(DOWNLOADS) {
@@ -291,20 +305,53 @@ impl Candidate<'_> {
     fn load(&self, dir: &Path) -> Result<Mod> {
         let missing = |name: &str| LauncherError::NotFound(name.to_string());
         let info = self.release.asset(|name| name == INFO_NAME).ok_or(missing(INFO_NAME))?;
-        let package = self.release.asset(|name| name.ends_with(".zip")).ok_or(missing(".zip"))?;
+        let content = fs::read(cached(dir, info, "json", MAX_INFO_SIZE)?)?;
+        let info = Info::parse(&content)?;
+        let (repository, version, package) = if info.source.is_empty() {
+            (github::MODS, self.version.to_string(), package_of(self.release).cloned())
+        } else {
+            let repository = github::author(&info.source).ok_or_else(|| {
+                LauncherError::InvalidInput(format!("{:?} is not a known author", info.source))
+            })?;
+            let releases = releases(repository, &dir.join(source_list(self.id)))?;
+            let last = last_package(&releases).ok_or(missing(".zip"))?;
+            (repository, version_of(&last.0.tag_name).to_string(), Some(last.1.clone()))
+        };
+        let package = package.ok_or(missing(".zip"))?;
         if package.sha256().is_none() {
             return Err(LauncherError::InvalidInput("it has no checksum".to_string()));
         }
-        let content = fs::read(cached(dir, info, "json", MAX_INFO_SIZE)?)?;
         let is_image = |name: &str| [".png", ".jpg", ".jpeg"].iter().any(|e| name.ends_with(e));
         Ok(Mod {
             id: self.id.to_string(),
-            version: clean(self.version, 20),
-            info: Info::parse(&content)?,
-            package: package.clone(),
+            version: clean(&version, 20),
+            info,
+            package,
+            repository,
             cover: self.release.asset(is_image).cloned(),
         })
     }
+}
+
+fn package_of(release: &Release) -> Option<&Asset> {
+    release.asset(|name| name.ends_with(".zip"))
+}
+
+/// An author may publish something else in a release, like a single file.
+fn last_package(releases: &[Release]) -> Option<(&Release, &Asset)> {
+    let mut packages = releases.iter().filter_map(|release| Some((release, package_of(release)?)));
+    packages.find(|(_, package)| package.sha256().is_some())
+}
+
+/// `v1.5` is the version `1.5`.
+fn version_of(tag: &str) -> &str {
+    let number = tag.strip_prefix(['v', 'V']);
+    number.filter(|number| number.starts_with(|c: char| c.is_ascii_digit())).unwrap_or(tag)
+}
+
+/// Where the releases of the author of a mod are kept.
+fn source_list(id: &str) -> String {
+    format!("source-{id}.json")
 }
 
 /// The names have the checksum, so they tell which file it is.
@@ -333,6 +380,7 @@ impl Mod {
             version: "1".to_string(),
             info: Info::parse(info.as_bytes()).unwrap(),
             package: Asset::default(),
+            repository: github::MODS,
             cover: None,
         }
     }
@@ -356,7 +404,7 @@ impl Mod {
             return Err(LauncherError::InvalidInput("it has no checksum".to_string()));
         };
         let file = dir.join(name);
-        self.package.download(github::MODS, &file, progress)?;
+        self.package.download(self.repository, &file, progress)?;
         Ok(file)
     }
 }
@@ -366,6 +414,7 @@ fn remove_unused(dir: &Path, mods: &[Mod], candidates: &[Candidate]) {
     let mut used: HashSet<String> = HashSet::from([LIST_NAME, CATEGORIES_NAME].map(str::to_string));
     let infos = candidates.iter().filter_map(|c| c.release.asset(|name| name == INFO_NAME));
     used.extend(infos.filter_map(|asset| cache_name(asset, "json")));
+    used.extend(candidates.iter().map(|candidate| source_list(candidate.id)));
     for found in mods {
         let cover = found.cover.as_ref();
         used.extend(cover.and_then(|asset| cache_name(asset, found.cover_extension(asset))));
@@ -428,8 +477,28 @@ mod tests {
                 ..Default::default()
             },
             package: Asset::default(),
+            repository: github::MODS,
             cover: None,
         }
+    }
+
+    #[test]
+    fn uses_the_last_package_of_an_author() {
+        let release = |tag: &str, file: &str, digest: &str| Release {
+            tag_name: tag.to_string(),
+            assets: vec![github::tests::asset(file, digest, "")],
+            ..Default::default()
+        };
+        let sha256 = format!("sha256:{}", "a".repeat(64));
+        let releases = [
+            release("v1.7", "Mod.zip", "md5:1"),
+            release("v1.6", "Mod.asi", &sha256),
+            release("v1.5", "Mod.ZIP", &sha256),
+            release("v1.4", "Mod.zip", &sha256),
+        ];
+        assert_eq!(last_package(&releases).unwrap().0.tag_name, "v1.5");
+        assert!(last_package(&releases[..2]).is_none());
+        assert_eq!(["v1.5", "1.5", "V2", "vista"].map(version_of), ["1.5", "1.5", "2", "vista"]);
     }
 
     #[test]
@@ -497,6 +566,7 @@ mod tests {
         assert!(Info::default().works_with("0.3.DL"));
         assert!(Info::parse(b"{}").is_err());
         assert!(Info::parse(br#"{"name": "a", "detect": ["../a"]}"#).is_err());
+        assert!(Info::parse(br#"{"name": "a", "settings": {"samp.dll": ""}}"#).is_err());
     }
 
     #[test]

@@ -291,7 +291,7 @@ No hay telemetría. Solo usa la red para esto:
 | Lista de servidores | `api.open.mp` y [SAMonitor](https://sam.markski.ar). Si una falla, usa la otra |
 | `omp-client.dll` y SA-MP | `assets.open.mp`. Se comprueba su MD5 |
 | DirectX y Visual C++ | `download.microsoft.com` y `download.visualstudio.microsoft.com`. Se comprueba su MD5 y Windows pide permiso |
-| Versiones nuevas y mods | Los releases de este proyecto en GitHub, nunca los de open.mp. Se comprueba su SHA-256 |
+| Versiones nuevas y mods | Los releases de este proyecto en GitHub y, para ModernCore, los de su autor. Nunca los de open.mp. Se comprueba su SHA-256 |
 | Ping, jugadores y reglas | Directamente de cada servidor |
 
 Busca una versión nueva del launcher al abrirse, y de los mods al entrar en su pestaña o si el juego tiene alguno instalado.

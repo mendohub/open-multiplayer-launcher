@@ -93,7 +93,7 @@ The launcher must stay 100% portable: everything it needs is inside the executab
 - Avoid concatenating paths or system commands with external data. Use path and process APIs with separate arguments, and validate values before using them.
 - Do not download or execute binaries, scripts, or updates without verifying the existing trust flow.
 - Do not expand registry or filesystem access beyond what is strictly necessary.
-- Updates and mods only come from the repositories in `native/src/github.rs`, never from the ones of open.mp, and are only used if their SHA-256 matches. They stay optional: automatic updates are off by default.
+- Updates and mods only come from the repositories in `native/src/github.rs` (the ones of this fork, and the ones of the authors that are listed there), never from the ones of open.mp, and are only used if their SHA-256 matches. They stay optional: automatic updates are off by default.
 - Do not log server passwords, sensitive arguments, or private content.
 
 ## 9. Small, maintainable changes

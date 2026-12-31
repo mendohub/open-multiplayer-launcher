@@ -685,6 +685,7 @@ fn put(found: &Mod, dir: &Path, game_dir: &Path, progress: &dyn Fn(f32)) -> Resu
         keep: &found.info.keep,
         variant,
         variants: found.info.variants.values().map(String::as_str).collect(),
+        settings: &found.info.settings,
         file: &file,
     };
     let result = packages::install(game_dir, &package);

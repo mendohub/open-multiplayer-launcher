@@ -2,7 +2,7 @@
 //! what the user had before. What was installed is written in the folder
 //! itself, so it goes with the game wherever it is moved.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -71,6 +71,8 @@ pub struct Package<'a> {
     pub variant: &'a str,
     /// All of those folders: the rest of them are left out.
     pub variants: Vec<&'a str>,
+    /// Text of the files to start with, instead of the ones of the package.
+    pub settings: &'a BTreeMap<String, String>,
     pub file: &'a Path,
 }
 
@@ -463,6 +465,16 @@ fn extract(package: &Package, dir: &Path) -> Result<Vec<InstalledFile>> {
     if files.is_empty() {
         return Err(invalid("it is empty".to_string()));
     }
+    for (path, content) in package.settings {
+        let path = safe_path(path).ok_or(invalid(format!("{path:?} is not allowed")))?;
+        files.retain(|file| !is_same(&file.path, &path));
+        let target = dir.join(&path);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let (size, sha256) = copy(&mut content.as_bytes(), &target, MAX_SIZE)?;
+        files.push(InstalledFile { path, size, sha256, keep: true });
+    }
     Ok(files)
 }
 
@@ -564,6 +576,10 @@ mod tests {
             }
             zip.finish().unwrap();
             let keep = ["cleo/cleo.ini".to_string(), "cleo/config/".to_string()];
+            let mut settings = BTreeMap::new();
+            if id == "core" {
+                settings.insert("core.ini".to_string(), "Reports=0".to_string());
+            }
             let package = Package {
                 id,
                 name: id,
@@ -573,6 +589,7 @@ mod tests {
                 keep: &keep,
                 variant,
                 variants: if variant.is_empty() { Vec::new() } else { vec!["SA-MP R1", "R5"] },
+                settings: &settings,
                 file: &file,
             };
             install(&self.dir(), &package)
@@ -656,6 +673,24 @@ mod tests {
         game.has(&[("a.asi", "before"), ("cleo/cleo.ini", "default")]);
         uninstall(&game.dir(), "other").unwrap();
         game.has(&[("a.asi", "before")]);
+    }
+
+    #[test]
+    fn puts_the_settings_to_start_with() {
+        let game = Game::new("settings");
+        let before = game.files();
+        game.install("core", "1", &[("core.asi", "1")]).unwrap();
+        game.has(&[("core.asi", "1"), ("core.ini", "Reports=0")]);
+        // The ones of the user stay, also when the package has its own.
+        game.write("core.ini", "Reports=1");
+        game.install("core", "2", &[("core.asi", "2"), ("Core.ini", "x")]).unwrap();
+        game.has(&[("core.asi", "2"), ("core.ini", "Reports=1")]);
+        assert_eq!(game.complete(), [true]);
+        fs::remove_file(game.dir().join("core.ini")).unwrap();
+        game.install("core", "2", &[("core.asi", "2"), ("Core.ini", "x")]).unwrap();
+        game.has(&[("core.asi", "2"), ("core.ini", "Reports=0")]);
+        uninstall(&game.dir(), "core").unwrap();
+        assert_eq!(game.files(), before);
     }
 
     #[test]

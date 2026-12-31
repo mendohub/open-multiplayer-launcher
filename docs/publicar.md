@@ -1,6 +1,6 @@
 # Publicar versiones del launcher y mods
 
-El launcher lee los releases de dos repositorios, escritos en `native/src/github.rs`:
+El launcher lee los releases de dos repositorios, escritos en `native/src/github.rs`, y los de los autores que están en ese mismo archivo:
 
 | Repositorio | Qué contiene |
 |---|---|
@@ -73,6 +73,22 @@ Algunos mods, como SAMPFUNCS, traen un archivo para cada versión de SA-MP. Todo
 Dentro del `.zip` van en `modloader/Nombre_del_mod/`, y `mod.json` lleva `"requires": ["modloader"]`. Así se instala también Mod Loader si falta.
 
 Si dos mods traen el mismo archivo en la misma ruta, lo comparten: solo se borra al desinstalar el último que lo usa.
+
+### Mods que se descargan del repositorio de su autor
+
+El `.zip` puede salir de los releases del autor en vez de este repositorio. Así funciona ModernCore: aquí solo está su ficha.
+
+```json
+"source": "xKumorio/ModernCore",
+"settings": { "ModernCore.ini": "[ModernCore]\r\nTelemetry=0\r\n" }
+```
+
+- El release de la ficha lleva `mod.json` y la portada, sin `.zip`. Su versión no se muestra: `moderncore-1` sirve siempre, y solo hace falta otro (`moderncore-2`) para cambiar la ficha.
+- La versión y el archivo son los del último release del autor que tenga un `.zip`. Las versiones nuevas se ofrecen en cuanto el autor las publica, sin hacer nada aquí.
+- El autor tiene que estar en `AUTHORS`, en `native/src/github.rs`. Si no, el mod no aparece.
+- El SHA-256 es el que calcula GitHub al subir el archivo: asegura que llega completo, pero nadie revisa antes lo que publica el autor.
+- `settings` es opcional: el texto de los archivos de configuración con los que se instala. Si el usuario ya tiene ese archivo, se queda el suyo.
+- El `.zip` del autor tiene que traer los archivos tal como van en la carpeta del juego.
 
 ### Actualizar o retirar un mod
 
