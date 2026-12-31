@@ -9,7 +9,7 @@
 [Español](./README.md) · **English**
 
 [![Build](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=build)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-897AF1?style=flat-square)
+![Windows 7 or later](https://img.shields.io/badge/Windows-7%20or%20later-897AF1?style=flat-square)
 ![Rust](https://img.shields.io/badge/made%20with-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
 ![Portable](https://img.shields.io/badge/portable-14.4%20MB-897AF1?style=flat-square)
 [![License](https://img.shields.io/badge/license-MPL--2.0%20%2B%20trademark-897AF1?style=flat-square)](./LICENSE)
@@ -101,7 +101,7 @@ There are two ways to use the launcher. They are the same program: choose one.
 
 Both are in [**Releases**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest). Only download them from there.
 
-**You need** Windows 10 or later and your own copy of GTA San Andreas, with the `gta_sa.exe` of version 1.0 US. The launcher can install SA-MP.
+**You need** Windows 7 SP1 or later (32 or 64-bit) and your own copy of GTA San Andreas, with the `gta_sa.exe` of version 1.0 US. The launcher can install SA-MP.
 
 ### Portable
 
@@ -320,7 +320,7 @@ You need:
 - Rust, installed through [`rustup`](https://www.rust-lang.org/tools/install). `native/rust-toolchain.toml` chooses the version and the target.
 - Microsoft C++ Build Tools, with **Desktop development with C++** and the Windows SDK.
 
-Run [`build.bat`](./build.bat) and the launcher is left in `portable/omp-launcher.exe`. It is 32-bit (`i686-pc-windows-msvc`), like the game, because it has to load SA-MP in it.
+Run [`build.bat`](./build.bat) and the launcher is left in `portable/omp-launcher.exe`. It is 32-bit (`i686-win7-windows-msvc`), like the game, because it has to load SA-MP in it.
 
 <details>
 <summary><b>Commands and project structure</b></summary>

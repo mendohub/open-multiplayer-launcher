@@ -10,12 +10,8 @@
     <!-- The same version replaces itself too, as builds may share a number. -->
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="!(loc.NewerInstalled)" />
 
-    <!-- This value only exists since Windows 10. -->
-    <Property Id="WINDOWS10">
-      <RegistrySearch Id="Windows10" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
-                      Name="CurrentMajorVersionNumber" Type="raw" />
-    </Property>
-    <Condition Message="!(loc.NeedsWindows10)">Installed OR WINDOWS10</Condition>
+    <!-- Windows 7. -->
+    <Condition Message="!(loc.NeedsWindows7)"><![CDATA[Installed OR VersionNT >= 601]]></Condition>
 
     <!-- An update goes where the launcher already is. -->
     <Property Id="INSTALLDIR" Secure="yes">

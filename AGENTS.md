@@ -14,7 +14,7 @@ The launcher is a single native executable, portable and without an installer or
 
 - **Language:** Rust (stable), in the `native/` crate.
 - **Interface:** Slint, with the winit backend and the software renderer.
-- **Target:** `i686-pc-windows-msvc`, with the C runtime linked statically.
+- **Target:** `i686-win7-windows-msvc` for the builds that are distributed, so they also run in Windows 7, and `i686-pc-windows-msvc` for tests and development. Both with the C runtime linked statically.
 
 Known main areas:
 
@@ -22,6 +22,7 @@ Known main areas:
 - `native/src/texts.rs`: texts in every language.
 - `native/ui/`: interface (`main.slint`, `dialogs.slint`, `common.slint`), icons and fonts.
 - `native/vendor/i-slint-renderer-software`: copy of the Slint renderer with patches marked `samp-launcher patch`. Keep its licenses, and update it together with Slint.
+- `native/vendor/windows-link`: copy of the crate that asks Windows for functions, with patches marked the same way so nothing that Windows 7 lacks is needed to open the launcher. A function that only exists since Windows 8 has to be looked for with `GetProcAddress`, with an alternative.
 
 The previous launcher (Tauri 1, React) is only in the upstream repository. Do not assume the fork retains this exact structure. Confirm actual paths with targeted searches before editing.
 

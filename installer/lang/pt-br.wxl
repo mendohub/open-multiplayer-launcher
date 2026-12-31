@@ -4,6 +4,6 @@
   <String Id="Description">Launcher para servidores de SA-MP e open.mp</String>
   <String Id="OpenLauncher">Abrir o launcher</String>
   <String Id="NewerInstalled">Já existe uma versão mais nova do launcher instalada.</String>
-  <String Id="NeedsWindows10">O launcher precisa do Windows 10 ou posterior.</String>
+  <String Id="NeedsWindows7">O launcher precisa do Windows 7 ou posterior.</String>
   <String Id="InstallDirDlgDescription">Escolha onde instalar o launcher.</String>
 </WixLocalization>

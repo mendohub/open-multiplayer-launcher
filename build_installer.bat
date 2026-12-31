@@ -18,8 +18,11 @@ if errorlevel 1 (
 
 rem The same build as build.bat, without touching the portable folder.
 rem The folder of the user, which Rust writes in the messages of errors, is left out.
+rem This target also runs in Windows 7. Rust does not have it already built, so its
+rem standard library is built too, which cargo only allows with that variable.
 pushd native
-cargo build --release --locked --target i686-pc-windows-msvc --config "target.i686-pc-windows-msvc.rustflags=['--remap-path-prefix','%USERPROFILE%=~']"
+set "RUSTC_BOOTSTRAP=1"
+cargo build --release --locked -Z build-std=std,panic_abort --target i686-win7-windows-msvc --config "target.i686-win7-windows-msvc.rustflags=['--remap-path-prefix','%USERPROFILE%=~']"
 set "BUILD_RESULT=%errorlevel%"
 popd
 if not "%BUILD_RESULT%"=="0" (
@@ -30,7 +33,7 @@ if not "%BUILD_RESULT%"=="0" (
 )
 
 echo.
-powershell -NoProfile -ExecutionPolicy Bypass -File "installer\build.ps1" -Launcher "native\target\i686-pc-windows-msvc\release\omp-launcher.exe"
+powershell -NoProfile -ExecutionPolicy Bypass -File "installer\build.ps1" -Launcher "native\target\i686-win7-windows-msvc\release\omp-launcher.exe"
 if errorlevel 1 (
   echo.
   echo [ERROR] The installer could not be made. Review the output above.

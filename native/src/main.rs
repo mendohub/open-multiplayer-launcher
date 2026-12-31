@@ -33,6 +33,7 @@ mod samp_settings;
 mod screen;
 mod settings;
 mod store;
+mod system;
 mod text;
 mod texts;
 mod tray;
@@ -1091,7 +1092,11 @@ fn connect_list(window: &MainWindow, ui: &Rc<Ui>) {
     window.window().on_winit_window_event(move |window, event| {
         if let WindowEvent::Resized(_) = event {
             window.with_winit_window(|window| {
-                if !*rounded.get_or_insert_with(|| corners::round_by_system(window)) {
+                let is_rounded = *rounded.get_or_insert_with(|| {
+                    corners::hide_old_frame(window);
+                    corners::round_by_system(window)
+                });
+                if !is_rounded {
                     corners::cut(window);
                 }
             });

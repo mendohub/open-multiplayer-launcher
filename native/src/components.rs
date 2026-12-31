@@ -1,12 +1,15 @@
 //! What the game, SA-MP and the mods need from Windows: tells what is missing,
 //! and installs it with the installers of Microsoft.
 
-use std::fs::{self, OpenOptions};
+use std::ffi::OsString;
+use std::fs::{self, File, OpenOptions};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
+use std::time::Duration;
 
 use log::{info, warn};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -26,12 +29,14 @@ use winreg::RegKey;
 use crate::args;
 use crate::errors::*;
 use crate::files::{matches, ClientFiles};
-use crate::{with_ui, App, ComponentRow, Components, Dialog, MainWindow, Notice, Ui};
+use crate::{system, with_ui, App, ComponentRow, Components, Dialog, MainWindow, Notice, Ui};
 
 const SIDE_BY_SIDE: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\SideBySide\Winners";
 
 /// The driver that Windows uses for a graphics card when it has no other one.
 const BASIC_DRIVER: &str = "display.inf";
+/// How Windows 7 calls it, where the key of the card does not have its file.
+const BASIC_DRIVER_SERVICES: [&str; 2] = ["vga", "VgaSave"];
 
 // Exit codes of the installers.
 const DONE: i32 = 0;
@@ -39,6 +44,9 @@ const NEWER_INSTALLED: i32 = 1638;
 const DONE_AFTER_RESTART: i32 = 3010;
 /// Ours: the installer could not be used.
 const NOT_RUN: i32 = -1;
+
+/// The name of the only one that is not an installer by itself.
+const DIRECTX_PACKAGE: &str = "/directx_Jun2010_redist.exe";
 
 const X86: &str = "x86";
 const X64: &str = "x64";
@@ -57,6 +65,13 @@ struct Component {
     md5: &'static str,
     /// To install without asking anything.
     arguments: &'static [&'static str],
+    /// For Windows 7 and 8, where the other one does not work.
+    before_windows_10: Option<Installer>,
+}
+
+struct Installer {
+    url: &'static str,
+    md5: &'static str,
 }
 
 enum Trace {
@@ -79,6 +94,12 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/1/7/1/1718CCC4-6315-4D8E-9543-8E28A4E18C4C/dxwebsetup.exe",
         md5: "2cbd6ad183914a0c554f0739069e77d7",
         arguments: &["/Q"],
+        // The whole package. The other one downloads the rest by itself, from a
+        // site with a certificate that Windows 7 does not know.
+        before_windows_10: Some(Installer {
+            url: "https://download.microsoft.com/download/8/4/A/84A35BF1-DAFE-4AE8-82AF-AD2AE20B6B14/directx_Jun2010_redist.exe",
+            md5: "822e4c516600e81dc7fb16d9a77ec6d4",
+        }),
     },
     Component {
         id: "vc14x86",
@@ -89,6 +110,11 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.visualstudio.microsoft.com/download/pr/9b86116f-5f77-4f8f-8eba-bcea3cbdddc6/067B997E8E2D444EDA6F5ADCE816FCAB23154192C4C04F8EEBB24B01A757F4BF/VC_redist.x86.exe",
         md5: "cbbe814328c60d141922ec1285395369",
         arguments: &["/install", "/quiet", "/norestart"],
+        // The last version for them.
+        before_windows_10: Some(Installer {
+            url: "https://download.visualstudio.microsoft.com/download/pr/ced55bd0-7b56-4221-832d-ba87f2f40e8c/0C09F2611660441084CE0DF425C51C11E147E6447963C3690F97E0B25C55ED64/VC_redist.x86.exe",
+            md5: "99f52708b06b9c695a8d64a44740bf08",
+        }),
     },
     Component {
         id: "vc14x64",
@@ -99,6 +125,10 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835/VC_redist.x64.exe",
         md5: "fc7df67e201aec7abce734507c78a0e8",
         arguments: &["/install", "/quiet", "/norestart"],
+        before_windows_10: Some(Installer {
+            url: "https://download.visualstudio.microsoft.com/download/pr/ced55bd0-7b56-4221-832d-ba87f2f40e8c/CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B/VC_redist.x64.exe",
+            md5: "486f81facf798678c3244c7cf35a557f",
+        }),
     },
     Component {
         id: "vc2013x86",
@@ -109,6 +139,11 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.visualstudio.microsoft.com/download/pr/10912113/5da66ddebb0ad32ebd4b922fd82e8e25/vcredist_x86.exe",
         md5: "38a1b890ce847167d16567cf7b7a5642",
         arguments: &["/install", "/quiet", "/norestart"],
+        // The later ones are signed with a certificate that Windows 7 does not know.
+        before_windows_10: Some(Installer {
+            url: "https://download.microsoft.com/download/2/E/6/2E61CFA4-993B-4DD4-91DA-3737CD5CD6E3/vcredist_x86.exe",
+            md5: "0fc525b6b7b96a87523daa7a0013c69d",
+        }),
     },
     Component {
         id: "vc2013x64",
@@ -119,6 +154,10 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.visualstudio.microsoft.com/download/pr/10912041/cee5d6bca2ddbcd039da727bf4acb48a/vcredist_x64.exe",
         md5: "49b1164f8e95ec6409ea83cdb352d8da",
         arguments: &["/install", "/quiet", "/norestart"],
+        before_windows_10: Some(Installer {
+            url: "https://download.microsoft.com/download/2/E/6/2E61CFA4-993B-4DD4-91DA-3737CD5CD6E3/vcredist_x64.exe",
+            md5: "96b61b8e069832e6b809f24ea74567ba",
+        }),
     },
     Component {
         id: "vc2012x86",
@@ -129,6 +168,7 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x86.exe",
         md5: "7f52a19ecaf7db3c163dd164be3e592e",
         arguments: &["/install", "/quiet", "/norestart"],
+        before_windows_10: None,
     },
     Component {
         id: "vc2012x64",
@@ -139,6 +179,7 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x64.exe",
         md5: "3c03562b5af9ed347614053d459d7778",
         arguments: &["/install", "/quiet", "/norestart"],
+        before_windows_10: None,
     },
     Component {
         id: "vc2010x86",
@@ -149,6 +190,7 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x86.exe",
         md5: "f45ade105f9c4fe754976c820230a9e5",
         arguments: &["/q", "/norestart"],
+        before_windows_10: None,
     },
     Component {
         id: "vc2010x64",
@@ -159,6 +201,7 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x64.exe",
         md5: "02a945866cd1b13e2375c024f0e18301",
         arguments: &["/q", "/norestart"],
+        before_windows_10: None,
     },
     Component {
         id: "vc2008x86",
@@ -169,6 +212,7 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x86.exe",
         md5: "a92a4d8e784d8f859217f828fe879047",
         arguments: &["/q"],
+        before_windows_10: None,
     },
     Component {
         id: "vc2008x64",
@@ -179,6 +223,7 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe",
         md5: "472c10efa75a30deb2a15ec8b777227b",
         arguments: &["/q"],
+        before_windows_10: None,
     },
     Component {
         id: "vc2005x86",
@@ -189,6 +234,7 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/8/B/4/8B42259F-5D70-43F4-AC2E-4B208FD8D66A/vcredist_x86.EXE",
         md5: "4f1611f2d0ae799507f60c10ff8654c5",
         arguments: &["/Q"],
+        before_windows_10: None,
     },
     Component {
         id: "vc2005x64",
@@ -199,8 +245,13 @@ static COMPONENTS: [Component; 13] = [
         url: "https://download.microsoft.com/download/8/B/4/8B42259F-5D70-43F4-AC2E-4B208FD8D66A/vcredist_x64.EXE",
         md5: "e231fbcce2c2cb16dcc299d36c734df3",
         arguments: &["/Q"],
+        before_windows_10: None,
     },
 ];
+
+fn system_root() -> PathBuf {
+    std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()).into()
+}
 
 pub fn is_64_bit() -> bool {
     // Windows only sets it for a 32-bit program in a 64-bit system.
@@ -233,14 +284,21 @@ impl Component {
         format!("{} {}", self.name, self.architecture).trim_end().to_string()
     }
 
+    /// The one for this Windows: where it is, and its MD5.
+    fn installer(&self) -> (&'static str, &'static str) {
+        match &self.before_windows_10 {
+            Some(installer) if system::is_before_windows_10() => (installer.url, installer.md5),
+            _ => (self.url, self.md5),
+        }
+    }
+
     fn is_installed(&self) -> bool {
         match self.installed_when {
             Trace::Files(files) => {
-                let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
                 // Windows gives the 32-bit folder to a 32-bit program, unless
                 // it asks for the other one with this name.
                 let name = if self.architecture == X64 { "Sysnative" } else { "System32" };
-                let dir = Path::new(&root).join(name);
+                let dir = system_root().join(name);
                 files.iter().all(|file| dir.join(file).is_file())
             }
             Trace::SideBySide(key) => RegKey::predef(HKEY_LOCAL_MACHINE)
@@ -286,10 +344,18 @@ fn graphics() -> Option<Graphics> {
 fn uses_basic_driver(device_key: &str) -> bool {
     const ROOT: &str = r"\Registry\Machine\";
     let Some(key) = device_key.get(ROOT.len()..) else { return false };
-    RegKey::predef(HKEY_LOCAL_MACHINE)
-        .open_subkey_with_flags(key, KEY_READ | KEY_WOW64_64KEY)
-        .and_then(|key| key.get_value::<String, _>("InfPath"))
-        .is_ok_and(|driver| driver.eq_ignore_ascii_case(BASIC_DRIVER))
+    let value = |key: &str, name: &str| {
+        RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(key, KEY_READ | KEY_WOW64_64KEY)
+            .and_then(|key| key.get_value::<String, _>(name))
+    };
+    if let Ok(file) = value(key, "InfPath") {
+        return file.eq_ignore_ascii_case(BASIC_DRIVER);
+    }
+    let Some((card, _)) = key.rsplit_once('\\') else { return false };
+    value(&format!(r"{card}\Video"), "Service").is_ok_and(|service| {
+        BASIC_DRIVER_SERVICES.iter().any(|basic| service.eq_ignore_ascii_case(basic))
+    })
 }
 
 /// Up to its final zero.
@@ -304,14 +370,27 @@ fn install(components: &[&Component], files: &ClientFiles, progress: &dyn Fn(f32
     for (index, component) in components.iter().enumerate() {
         let part = |done| progress((index as f32 + done) / components.len() as f32);
         let name = format!("{}.exe", component.id);
-        dir = files.installer(&name, component.url, component.md5, &part)?;
+        let (url, md5) = component.installer();
+        dir = files.installer(&name, url, md5, &part)?;
     }
     progress(1.0);
     let ids: Vec<_> = components.iter().map(|component| component.id).collect();
     let code = run_elevated(&ids.join(","), &dir);
-    let _ = fs::remove_dir_all(&dir);
+    remove_installers(&dir);
     info!("Installed {}: code {code:?}", ids.join(", "));
     code
+}
+
+/// Windows can keep an installer busy for a moment after it ends.
+fn remove_installers(dir: &Path) {
+    const TRIES: u32 = 10;
+    for _ in 0..TRIES {
+        if fs::remove_dir_all(dir).is_ok() || !dir.exists() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    warn!("The installers could not be removed from {}", dir.display());
 }
 
 /// Opens this same launcher with administrator permissions to run the
@@ -319,7 +398,7 @@ fn install(components: &[&Component], files: &ClientFiles, progress: &dyn Fn(f32
 fn run_elevated(ids: &str, dir: &Path) -> Result<i32> {
     let wide = |text: &std::ffi::OsStr| text.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let exe = wide(std::env::current_exe()?.as_os_str());
-    let mut arguments = std::ffi::OsString::from(format!("{}={ids} \"", args::INSTALL_COMPONENTS));
+    let mut arguments = OsString::from(format!("{}={ids} \"", args::INSTALL_COMPONENTS));
     arguments.push(format!("{}=", args::COMPONENTS_DIR));
     arguments.push(dir);
     arguments.push("\"");
@@ -367,7 +446,13 @@ pub fn run_installers(ids: &str, dir: &Path) -> i32 {
         let component = COMPONENTS.iter().find(|component| component.id == id);
         let code = component.map_or(NOT_RUN, |component| {
             let file = dir.join(format!("{id}.exe"));
-            run_installer(&file, component.md5, component.arguments).unwrap_or(NOT_RUN)
+            let (url, md5) = component.installer();
+            let result = if url.ends_with(DIRECTX_PACKAGE) {
+                run_directx_package(&file, md5)
+            } else {
+                run_installer(&file, md5, component.arguments)
+            };
+            result.unwrap_or(NOT_RUN)
         });
         result = match (result, code) {
             (DONE | DONE_AFTER_RESTART, DONE | NEWER_INSTALLED) => result,
@@ -378,18 +463,58 @@ pub fn run_installers(ids: &str, dir: &Path) -> i32 {
     result
 }
 
-fn run_installer(file: &Path, md5: &str, arguments: &[&str]) -> Result<i32> {
-    // While it is open nobody can change it after it has been checked.
-    let _lock = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(file)?;
+/// While it is open nobody can change it after it has been checked.
+fn checked(file: &Path, md5: &str) -> Result<File> {
+    let lock = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(file)?;
     if !matches(file, md5) {
         return Err(LauncherError::InvalidInput("The installer failed its check".to_string()));
     }
+    Ok(lock)
+}
+
+fn run_installer(file: &Path, md5: &str, arguments: &[&str]) -> Result<i32> {
+    let _lock = checked(file, md5)?;
     let status = Command::new(file).args(arguments).status()?;
     Ok(status.code().unwrap_or(NOT_RUN))
 }
 
+/// This one only takes out its files, and one of them is the installer.
+fn run_directx_package(file: &Path, md5: &str) -> Result<i32> {
+    // Only administrators can change what is there, so nobody replaces a file
+    // before it runs. The registry tells where it is, as a user cannot change it.
+    let programs: String = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion")?
+        .get_value("ProgramFilesDir")?;
+    let dir = Path::new(&programs).join("omp-launcher-directx");
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir(&dir)?;
+    let mut target = OsString::from("/T:\"");
+    target.push(&dir);
+    target.push("\"");
+    let result = checked(file, md5).and_then(|_lock| {
+        let status = Command::new(file).arg("/Q").raw_arg(target).status()?;
+        if !status.success() {
+            return Ok(status.code().unwrap_or(NOT_RUN));
+        }
+        let status = Command::new(dir.join("DXSETUP.exe")).arg("/silent").status()?;
+        Ok(status.code().unwrap_or(NOT_RUN))
+    });
+    remove_installers(&dir);
+    result
+}
+
 /// Windows Update has the drivers of most cards.
 fn open_windows_update() {
+    if system::is_before_windows_10() {
+        let control = system_root().join("System32").join("control.exe");
+        if let Err(error) = Command::new(control).args(["/name", "Microsoft.WindowsUpdate"]).spawn()
+        {
+            warn!("Windows Update cannot be opened: {error}");
+        }
+        return;
+    }
     // SAFETY: the texts are constants that end in zero.
     unsafe {
         ShellExecuteW(
@@ -545,16 +670,28 @@ impl Ui {
 mod tests {
     use super::*;
 
+    /// The ones of every Windows: component, address and MD5.
+    fn installers() -> Vec<(&'static Component, &'static str, &'static str)> {
+        let new = COMPONENTS.iter().map(|c| (c, c.url, c.md5));
+        let old = COMPONENTS
+            .iter()
+            .filter_map(|c| c.before_windows_10.as_ref().map(|old| (c, old.url, old.md5)));
+        new.chain(old).collect()
+    }
+
     #[test]
     fn components_can_be_told_apart() {
         for (index, component) in COMPONENTS.iter().enumerate() {
             assert!(COMPONENTS[..index].iter().all(|other| other.id != component.id));
             assert!(component.id.bytes().all(|byte| byte.is_ascii_alphanumeric()));
-            assert!(component.url.starts_with("https://download."));
-            assert_eq!(component.md5.len(), 32);
-            assert!(COMPONENTS[..index].iter().all(|other| other.md5 != component.md5));
+        }
+        let all = installers();
+        for (index, (component, url, md5)) in all.iter().enumerate() {
+            assert!(url.starts_with("https://download."));
+            assert_eq!(md5.len(), 32);
+            assert!(all[..index].iter().all(|(_, _, other)| other != md5));
             // The two of a pair are really of their architecture.
-            let file = component.url.to_lowercase();
+            let file = url.to_lowercase();
             assert!(file.contains(component.architecture), "{file}");
         }
     }
@@ -585,11 +722,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("omp-launcher-msi-{}", std::process::id()));
         let files = ClientFiles::new(&root);
         std::thread::scope(|scope| {
-            for component in &COMPONENTS {
+            for (_, url, md5) in installers() {
                 let files = &files;
                 scope.spawn(move || {
-                    let name = format!("{}.exe", component.id);
-                    files.installer(&name, component.url, component.md5, &|_| ()).unwrap();
+                    files.installer(&format!("{md5}.exe"), url, md5, &|_| ()).unwrap();
                 });
             }
         });

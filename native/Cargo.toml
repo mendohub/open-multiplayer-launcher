@@ -13,6 +13,9 @@ log = "0.4"
 md5 = "0.7"
 rfd = { version = "0.17", default-features = false }
 rusty-leveldb = "4"
+# Only for the connections of the Windows before 10: see net.rs.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+schannel = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sevenz-rust = "0.6.1"
@@ -25,9 +28,11 @@ slint = { version = "1.19", default-features = false, features = [
 ] }
 ureq = { version = "3", default-features = false, features = [
   "native-tls",
+  "rustls-no-provider",
   "gzip",
   "json",
 ] }
+webpki-root-certs = "1"
 winreg = "0.55"
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
@@ -59,9 +64,11 @@ slint-build = "1.19"
 winresource = "0.1"
 
 # Slint rounds down the size of the letters it draws, but not the space for them.
-# See the comments with "samp-launcher patch" in that folder.
+# The other one asks for functions that Windows 7 does not have.
+# See the comments with "samp-launcher patch" in those folders.
 [patch.crates-io]
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
+windows-link = { path = "vendor/windows-link" }
 
 [profile.release]
 codegen-units = 1

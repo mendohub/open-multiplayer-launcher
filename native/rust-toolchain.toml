@@ -1,4 +1,6 @@
 [toolchain]
 channel = "stable"
 targets = ["i686-pc-windows-msvc"]
+# To build the standard library for Windows 7: see build.bat.
+components = ["rust-src"]
 profile = "minimal"

@@ -22,12 +22,15 @@ jobs:
       - name: Test
         run: cargo test --locked --target i686-pc-windows-msvc
 
+      # Like build.bat, so it also runs in Windows 7.
       - name: Build
-        run: cargo build --release --locked --target i686-pc-windows-msvc
+        run: cargo build --release --locked -Z build-std=std,panic_abort --target i686-win7-windows-msvc
+        env:
+          RUSTC_BOOTSTRAP: 1
 
       - name: Upload the launcher
         uses: actions/upload-artifact@v7
         with:
-          path: native/target/i686-pc-windows-msvc/release/omp-launcher.exe
+          path: native/target/i686-win7-windows-msvc/release/omp-launcher.exe
           if-no-files-found: error
           archive: false

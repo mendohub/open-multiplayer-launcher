@@ -2,11 +2,16 @@
 
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, PhysicalPosition};
+use windows_sys::core::HRESULT;
 use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+    GetDC, GetDeviceCaps, GetMonitorInfoW, MonitorFromPoint, ReleaseDC, HMONITOR, LOGPIXELSX,
+    MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
 };
-use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows_sys::Win32::System::LibraryLoader::{
+    GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+};
+use windows_sys::Win32::UI::HiDpi::{MDT_EFFECTIVE_DPI, MONITOR_DPI_TYPE};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, USER_DEFAULT_SCREEN_DPI};
 
 use crate::MainWindow;
@@ -33,19 +38,16 @@ impl Area {
             rcWork: EMPTY,
             dwFlags: 0,
         };
-        let (mut dpi, mut same_dpi) = (0, 0);
         // SAFETY: the pointers are to local values, which outlive the calls. If
         // the mouse is not available, its position is still the one of above.
-        unsafe {
+        let dpi = unsafe {
             GetCursorPos(&mut mouse);
             let monitor = MonitorFromPoint(mouse, MONITOR_DEFAULTTOPRIMARY);
             if GetMonitorInfoW(monitor, &mut info) == 0 {
                 return None;
             }
-            if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut same_dpi) < 0 {
-                dpi = USER_DEFAULT_SCREEN_DPI;
-            }
-        }
+            dpi_of(monitor).unwrap_or_else(dpi_of_system)
+        };
         let area = info.rcWork;
         Some(Self {
             x: area.left,
@@ -63,6 +65,44 @@ impl Area {
             self.y + ((self.height - height) / 2).max(0),
         )
     }
+}
+
+type GetDpiForMonitor =
+    unsafe extern "system" fn(HMONITOR, MONITOR_DPI_TYPE, *mut u32, *mut u32) -> HRESULT;
+
+/// `None` in Windows 7 and 8, where the launcher would not even open if it asked
+/// for this function in the usual way.
+fn dpi_of(monitor: HMONITOR) -> Option<u32> {
+    let (mut dpi, mut same_dpi) = (0, 0);
+    // SAFETY: the names end in zero, the library is never unloaded, the function
+    // has that type since it exists, and the pointers are to local values.
+    let result = unsafe {
+        let library = LoadLibraryExW(
+            windows_sys::core::w!("shcore.dll"),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
+        if library.is_null() {
+            return None;
+        }
+        let function = GetProcAddress(library, windows_sys::core::s!("GetDpiForMonitor"))?;
+        let function =
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, GetDpiForMonitor>(function);
+        function(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut same_dpi)
+    };
+    (result >= 0 && dpi > 0).then_some(dpi)
+}
+
+/// There, every screen has the same one.
+fn dpi_of_system() -> u32 {
+    // SAFETY: without a window it is the whole screen, which is released.
+    let dpi = unsafe {
+        let screen = GetDC(std::ptr::null_mut());
+        let dpi = GetDeviceCaps(screen, LOGPIXELSX as i32);
+        ReleaseDC(std::ptr::null_mut(), screen);
+        dpi
+    };
+    u32::try_from(dpi).ok().filter(|dpi| *dpi > 0).unwrap_or(USER_DEFAULT_SCREEN_DPI)
 }
 
 /// Before the window exists, so it appears in its place.

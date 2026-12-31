@@ -5,7 +5,7 @@ cd /d "%~dp0"
 
 echo ============================================
 echo  Open Multiplayer Launcher - portable launcher
-echo  Target: i686-pc-windows-msvc
+echo  Target: i686-win7-windows-msvc, for Windows 7 or later
 echo ============================================
 echo.
 
@@ -18,8 +18,11 @@ if errorlevel 1 (
 
 rem rustup installs by itself the toolchain and target of native\rust-toolchain.toml.
 rem The folder of the user, which Rust writes in the messages of errors, is left out.
+rem This target also runs in Windows 7. Rust does not have it already built, so its
+rem standard library is built too, which cargo only allows with that variable.
 pushd native
-cargo build --release --locked --target i686-pc-windows-msvc --config "target.i686-pc-windows-msvc.rustflags=['--remap-path-prefix','%USERPROFILE%=~']"
+set "RUSTC_BOOTSTRAP=1"
+cargo build --release --locked -Z build-std=std,panic_abort --target i686-win7-windows-msvc --config "target.i686-win7-windows-msvc.rustflags=['--remap-path-prefix','%USERPROFILE%=~']"
 set "BUILD_RESULT=%errorlevel%"
 popd
 if not "%BUILD_RESULT%"=="0" (
@@ -31,7 +34,7 @@ if not "%BUILD_RESULT%"=="0" (
 
 rem The settings are saved next to the executable, so this folder is kept.
 if not exist "portable" mkdir "portable"
-copy /y "native\target\i686-pc-windows-msvc\release\omp-launcher.exe" "portable\omp-launcher.exe" >nul
+copy /y "native\target\i686-win7-windows-msvc\release\omp-launcher.exe" "portable\omp-launcher.exe" >nul
 if errorlevel 1 (
   echo.
   echo [ERROR] portable\omp-launcher.exe could not be replaced. Close the launcher and try again.

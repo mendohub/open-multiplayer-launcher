@@ -9,7 +9,7 @@
 **Español** · [English](./README.en.md)
 
 [![Compilación](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=compilaci%C3%B3n)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
-![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%7C%2011-897AF1?style=flat-square)
+![Windows 7 o posterior](https://img.shields.io/badge/Windows-7%20o%20posterior-897AF1?style=flat-square)
 ![Rust](https://img.shields.io/badge/hecho%20con-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
 ![Portable](https://img.shields.io/badge/portable-14%2C4%20MB-897AF1?style=flat-square)
 [![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
@@ -101,7 +101,7 @@ Hay dos formas de usar el launcher. Son el mismo programa: elige una.
 
 Los dos están en [**Releases**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest). Descárgalos solo de ahí.
 
-**Necesitas** Windows 10 o posterior y tu propia copia de GTA San Andreas, con el `gta_sa.exe` de la versión 1.0 US. SA-MP lo puede instalar el launcher.
+**Necesitas** Windows 7 SP1 o posterior (32 o 64 bits) y tu propia copia de GTA San Andreas, con el `gta_sa.exe` de la versión 1.0 US. SA-MP lo puede instalar el launcher.
 
 ### Portable
 
@@ -320,7 +320,7 @@ Necesitas:
 - Rust, instalado con [`rustup`](https://www.rust-lang.org/tools/install). `native/rust-toolchain.toml` elige la versión y el destino.
 - Microsoft C++ Build Tools, con **Desarrollo para el escritorio con C++** y el SDK de Windows.
 
-Ejecuta [`build.bat`](./build.bat) y el launcher queda en `portable/omp-launcher.exe`. Es de 32 bits (`i686-pc-windows-msvc`), como el juego, porque tiene que cargar SA-MP en él.
+Ejecuta [`build.bat`](./build.bat) y el launcher queda en `portable/omp-launcher.exe`. Es de 32 bits (`i686-win7-windows-msvc`), como el juego, porque tiene que cargar SA-MP en él.
 
 <details>
 <summary><b>Comandos y estructura del proyecto</b></summary>

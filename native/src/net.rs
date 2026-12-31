@@ -8,12 +8,14 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use log::warn;
 use serde::Deserialize;
+use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
 
-use crate::text;
+use crate::{system, text};
 
 const API_URL: &str = "https://api.open.mp/servers/full";
 const API_TIMEOUT: Duration = Duration::from_secs(30);
@@ -132,10 +134,11 @@ struct ApiCore {
 }
 
 pub fn agent(timeout: Option<Duration>) -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::NativeTls)
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
+    let tls = if system::is_before_windows_10() { own_tls() } else { system_tls() };
+    agent_with(tls, timeout)
+}
+
+fn agent_with(tls: TlsConfig, timeout: Option<Duration>) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(API_TIMEOUT))
         .timeout_global(timeout)
@@ -143,6 +146,40 @@ pub fn agent(timeout: Option<Duration>) -> ureq::Agent {
         .tls_config(tls)
         .build()
         .into()
+}
+
+fn system_tls() -> TlsConfig {
+    TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build()
+}
+
+/// The secure connections of Windows 7 and 8 are too old for many servers, and
+/// their certificates may have never been updated: the launcher has its own.
+fn own_tls() -> TlsConfig {
+    static CERTIFICATES: OnceLock<Arc<Vec<Certificate<'static>>>> = OnceLock::new();
+    let certificates = CERTIFICATES.get_or_init(|| {
+        let known = webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter();
+        let mut all: Vec<_> = known.map(|der| Certificate::from_der(der)).collect();
+        // The ones of the system too: an antivirus may need its own.
+        match schannel::cert_store::CertStore::open_current_user("ROOT") {
+            Ok(store) => {
+                all.extend(store.certs().map(|c| Certificate::from_der(c.to_der()).to_owned()));
+            }
+            Err(error) => warn!("The certificates of Windows cannot be read: {error}"),
+        }
+        Arc::new(all)
+    });
+    // Only because it has no post-quantum algorithms, which these servers do not
+    // ask for. The other provider cannot be built with Visual C++ alone.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::Specific(certificates.clone()))
+        .unversioned_rustls_crypto_provider(Arc::new(provider))
+        .build()
 }
 
 #[derive(Deserialize)]
@@ -636,6 +673,31 @@ mod tests {
 
     fn packet(kind: u8, body: &[u8]) -> Vec<u8> {
         [&b"SAMP\x7f\0\0\x01\x61\x1e"[..], &[kind], body].concat()
+    }
+
+    #[test]
+    #[ignore = "connects to the servers of the launcher"]
+    fn connects_in_every_windows() {
+        for tls in [system_tls(), own_tls()] {
+            let agent = agent_with(tls, Some(API_TIMEOUT));
+            for url in [
+                API_URL,
+                MONITOR_URL,
+                "https://api.github.com/zen",
+                "https://github.com",
+                "https://release-assets.githubusercontent.com",
+                "https://download.microsoft.com",
+                "https://download.visualstudio.microsoft.com",
+            ] {
+                match agent.get(url).call() {
+                    Ok(_) | Err(ureq::Error::StatusCode(_)) => {}
+                    Err(error) => panic!("{url}: {error}"),
+                }
+            }
+            for url in ["https://expired.badssl.com", "https://self-signed.badssl.com"] {
+                assert!(agent.get(url).call().is_err(), "{url}");
+            }
+        }
     }
 
     #[test]
