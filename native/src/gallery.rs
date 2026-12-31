@@ -1,13 +1,18 @@
 //! The screenshots of the game and the chats of each time that it was played.
 
 use std::fs;
+use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use log::{info, warn};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use windows_sys::Win32::UI::Shell::{
+    SHFileOperationW, SHQueryRecycleBinW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI,
+    FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW, SHQUERYRBINFO,
+};
 
 use crate::{
     diagnosis, icons, logger, text, user_files, with_ui, App, Chat, Dialog, MainWindow, Notice,
@@ -36,11 +41,17 @@ static CHATS_REQUEST: AtomicU32 = AtomicU32::new(0);
 #[derive(Default)]
 pub struct Gallery {
     shots: Vec<PathBuf>,
+    /// The ones of the page in the window.
+    shown: Vec<PathBuf>,
     page: usize,
     /// In pixels of the screen.
     shot_size: (u32, u32),
     chats: Vec<Found>,
     query: String,
+    /// The one to choose when the list is read again.
+    next_chat: usize,
+    /// What the user is being asked about.
+    to_delete: Vec<PathBuf>,
 }
 
 /// A chat with something of what is being looked for.
@@ -133,6 +144,66 @@ fn save_chat(samp_dir: &Path, launcher_dir: &Path, started: SystemTime) -> std::
     Ok(())
 }
 
+/// The paths as Windows wants them: each one ends in zero, and so does the list.
+fn path_list(files: &[PathBuf]) -> Vec<u16> {
+    let paths = files.iter().flat_map(|file| file.as_os_str().encode_wide().chain(Some(0)));
+    paths.chain(Some(0)).collect()
+}
+
+/// How many things there are in the recycle bin of every disk.
+fn recycled_count() -> i64 {
+    let mut bin =
+        SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, i64Size: 0, i64NumItems: 0 };
+    // SAFETY: it has its size, and outlives the call.
+    unsafe { SHQueryRecycleBinW(std::ptr::null(), &mut bin) };
+    bin.i64NumItems
+}
+
+#[derive(PartialEq)]
+enum Deleted {
+    Recycled,
+    /// The recycle bin is turned off, or they do not fit in it.
+    Forever,
+    NotAll,
+}
+
+/// Takes them to the recycle bin. When that is not possible, Windows asks the
+/// user before deleting them forever.
+fn recycle(files: &[PathBuf]) -> Deleted {
+    let files: Vec<_> = files.iter().filter(|file| file.is_file()).cloned().collect();
+    if files.is_empty() {
+        return Deleted::Forever;
+    }
+    let paths = path_list(&files);
+    let flags =
+        FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING;
+    let mut operation = SHFILEOPSTRUCTW {
+        hwnd: std::ptr::null_mut(),
+        wFunc: FO_DELETE,
+        pFrom: paths.as_ptr(),
+        pTo: std::ptr::null(),
+        fFlags: flags as u16,
+        fAnyOperationsAborted: 0,
+        hNameMappings: std::ptr::null_mut(),
+        lpszProgressTitle: std::ptr::null(),
+    };
+    let before = recycled_count();
+    // SAFETY: the list has the two zeros that end it, and outlives the call.
+    let code = unsafe { SHFileOperationW(&mut operation) };
+    let left = files.iter().filter(|file| file.exists()).count();
+    let is_recycled = recycled_count() > before;
+    info!("Deleted {} files of the gallery, to the recycle bin: {is_recycled}", files.len() - left);
+    if left > 0 {
+        warn!("{left} files of the gallery were not deleted: {code:#x}");
+        return Deleted::NotAll;
+    }
+    if is_recycled {
+        Deleted::Recycled
+    } else {
+        Deleted::Forever
+    }
+}
+
 pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     let handler = ui.clone();
     window.on_open_gallery(move || handler.open_gallery());
@@ -184,6 +255,11 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
         }
     });
     let handler = ui.clone();
+    window
+        .on_ask_delete(move |shots, index| handler.ask_delete(shots, usize::try_from(index).ok()));
+    let handler = ui.clone();
+    window.on_delete_files(move || handler.delete_files());
+    let handler = ui.clone();
     window.on_toggle_save_chats(move || {
         let Some(window) = handler.window.upgrade() else { return };
         let saves = {
@@ -209,23 +285,90 @@ impl Ui {
         window.set_save_chats(self.state.borrow().store.data.save_chats);
         window.set_chat_query(SharedString::new());
         window.set_gallery_loading(true);
+        window.set_asks_delete(false);
         window.set_dialog(Dialog::Gallery);
+        self.look_for_shots();
+        self.look_for_chats();
+    }
+
+    fn look_for_shots(&self) {
         std::thread::spawn(|| {
             let dir = user_files::samp_dir().unwrap_or_default();
             let shots = list(&dir.join("screens"), &["png", "jpg", "jpeg", "bmp"]);
             with_ui(move |ui| {
+                let Some(window) = ui.window.upgrade() else { return };
+                if window.get_dialog() != Dialog::Gallery {
+                    return;
+                }
                 {
                     let gallery = &mut ui.state.borrow_mut().gallery;
                     gallery.shots = shots.into_iter().map(|(file, _)| file).collect();
-                    gallery.page = 0;
+                    let last = gallery.shots.len().saturating_sub(1) / SHOTS;
+                    gallery.page = gallery.page.min(last);
                 }
-                if let Some(window) = ui.window.upgrade() {
-                    window.set_gallery_loading(false);
-                }
+                window.set_gallery_loading(false);
                 ui.load_shots();
             });
         });
-        self.look_for_chats();
+    }
+
+    /// One of the screenshots of the page or of the chats, or all of them. Only
+    /// what the user was asked about is deleted.
+    fn ask_delete(&self, shots: bool, index: Option<usize>) {
+        let Some(window) = self.window.upgrade() else { return };
+        let (files, name) = {
+            let gallery = &mut self.state.borrow_mut().gallery;
+            gallery.next_chat = index.unwrap_or_default();
+            let files: Vec<_> = match index {
+                Some(index) if shots => gallery.shown.get(index).cloned().into_iter().collect(),
+                None if shots => gallery.shots.clone(),
+                Some(index) => {
+                    gallery.chats.get(index).map(|c| c.file.clone()).into_iter().collect()
+                }
+                // The last one is the first. The game may be using it, and
+                // Windows stops in the first one that fails.
+                None => gallery.chats.iter().rev().map(|chat| chat.file.clone()).collect(),
+            };
+            gallery.to_delete = files.clone();
+            let name = index.and_then(|index| {
+                if shots {
+                    window.get_shots().row_data(index).map(|shot| shot.name)
+                } else {
+                    window.get_chats().row_data(index).map(|chat| chat.title)
+                }
+            });
+            (files, name)
+        };
+        if files.is_empty() {
+            return;
+        }
+        window.set_delete_count(files.len() as i32);
+        window.set_delete_name(name.unwrap_or_default());
+        window.set_deletes_shots(shots);
+        window.set_asks_delete(true);
+    }
+
+    fn delete_files(&self) {
+        let files = std::mem::take(&mut self.state.borrow_mut().gallery.to_delete);
+        std::thread::spawn(move || {
+            let result = recycle(&files);
+            let is_one = files.len() == 1;
+            with_ui(move |ui| {
+                let kind =
+                    if result == Deleted::NotAll { Notice::Warning } else { Notice::Removed };
+                ui.show_toast(kind, |texts| match result {
+                    Deleted::Recycled if is_one => texts.done_recycled_one,
+                    Deleted::Recycled => texts.done_recycled,
+                    Deleted::Forever => texts.done_deleted,
+                    Deleted::NotAll => texts.error_delete,
+                });
+                let window = ui.window.upgrade();
+                if window.is_some_and(|window| window.get_dialog() == Dialog::Gallery) {
+                    ui.look_for_shots();
+                    ui.look_for_chats();
+                }
+            });
+        });
     }
 
     /// The images and the texts are only in memory while they can be seen.
@@ -244,26 +387,39 @@ impl Ui {
     fn load_shots(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let request = SHOTS_REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
-        let (files, (width, height)) = {
-            let gallery = &self.state.borrow().gallery;
+        let (files, before, (width, height)) = {
+            let gallery = &mut self.state.borrow_mut().gallery;
             window.set_shot_page(gallery.page as i32);
             window.set_shot_pages(gallery.shots.len().div_ceil(SHOTS) as i32);
             window.set_shot_count(gallery.shots.len() as i32);
             let files = gallery.shots.iter().skip(gallery.page * SHOTS).take(SHOTS);
-            (files.cloned().collect::<Vec<_>>(), gallery.shot_size)
+            let files: Vec<_> = files.cloned().collect();
+            let before = std::mem::replace(&mut gallery.shown, files.clone());
+            (files, before, gallery.shot_size)
         };
-        let shots = files.iter().map(|file| Shot {
-            name: file.file_stem().unwrap_or_default().to_string_lossy().as_ref().into(),
-            image: Image::default(),
-        });
-        let shots = Rc::new(VecModel::from(shots.collect::<Vec<_>>()));
-        window.set_shots(shots.into());
+        // After deleting one, the others are already there.
+        let previous = window.get_shots();
+        let image_of = |file: &PathBuf| {
+            let index = before.iter().position(|other| other == file)?;
+            let image = previous.row_data(index)?.image;
+            ((image.size().width, image.size().height) == (width, height)).then_some(image)
+        };
+        let shots: Vec<_> = files
+            .iter()
+            .map(|file| Shot {
+                name: file.file_stem().unwrap_or_default().to_string_lossy().as_ref().into(),
+                image: image_of(file).unwrap_or_default(),
+            })
+            .collect();
+        let missing: Vec<_> = shots.iter().map(|shot| shot.image.size().width == 0).collect();
+        window.set_shots(Rc::new(VecModel::from(shots)).into());
         if width == 0 || height == 0 {
             return;
         }
         let radius = RADIUS * window.window().scale_factor();
         std::thread::spawn(move || {
-            for (index, file) in files.into_iter().enumerate() {
+            let files = files.into_iter().enumerate().zip(missing);
+            for ((index, file), _) in files.filter(|(_, is_missing)| *is_missing) {
                 if SHOTS_REQUEST.load(Ordering::Relaxed) != request {
                     return;
                 }
@@ -277,9 +433,9 @@ impl Ui {
                     if SHOTS_REQUEST.load(Ordering::Relaxed) != request {
                         return;
                     }
-                    if let Some(mut shot) = slint::Model::row_data(&shots, index) {
+                    if let Some(mut shot) = shots.row_data(index) {
                         shot.image = Image::from_rgba8_premultiplied(pixels);
-                        slint::Model::set_row_data(&shots, index, shot);
+                        shots.set_row_data(index, shot);
                     }
                 });
             }
@@ -331,8 +487,12 @@ impl Ui {
             },
         });
         window.set_chats(Rc::new(VecModel::from(rows.collect::<Vec<_>>())).into());
-        self.state.borrow_mut().gallery.chats = chats;
-        self.show_chat(0);
+        let chosen = {
+            let gallery = &mut self.state.borrow_mut().gallery;
+            gallery.chats = chats;
+            std::mem::take(&mut gallery.next_chat).min(gallery.chats.len().saturating_sub(1))
+        };
+        self.show_chat(chosen);
     }
 
     fn show_chat(&self, index: usize) {
@@ -387,6 +547,12 @@ mod tests {
         clean("{GGGGGG} {FFF} {ñFFFFF} {", "{GGGGGG} {FFF} {ñFFFFF} {");
         clean("{{FF0000}a\u{1}b  ", "{ab");
         clean("{FF0000", "{FF0000");
+    }
+
+    #[test]
+    fn ends_the_list_of_paths() {
+        let list = path_list(&[PathBuf::from("C:\\a"), PathBuf::from("ñ")]);
+        assert_eq!(String::from_utf16(&list).unwrap(), "C:\\a\0ñ\0\0");
     }
 
     #[test]

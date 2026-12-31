@@ -1,11 +1,12 @@
 import { ListView } from "std-widgets.slint";
-import { App, Chat, Field, Icon, Label, Modal, Shot, Switch, TextButton, Theme, ThinScrollBar } from "common.slint";
+import { App, Chat, Field, Icon, IconBox, Label, Modal, Shot, Switch, TextButton, Theme, ThinScrollBar } from "common.slint";
 import { CategoryButton } from "mods.slint";
 
 component ShotCard inherits Rectangle {
     in property <Shot> shot;
     in property <length> image-height;
     callback clicked;
+    callback delete;
 
     Rectangle {
         y: 0;
@@ -46,6 +47,21 @@ component ShotCard inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+
+    delete-button := IconBox {
+        x: parent.width - self.width - 6px;
+        y: 6px;
+        width: 28px;
+        height: 28px;
+        visible: touch.has-hover || self.has-hover;
+        background: Theme.background;
+        icon: @image-url("icons/clean.svg");
+        icon-size: 14px;
+        icon-color: #ff6b6b;
+        tip: App.texts.delete-shot;
+        clickable: true;
+        clicked => { root.delete(); }
     }
 }
 
@@ -106,6 +122,8 @@ export component GalleryWindow inherits Modal {
     callback search(string);
     callback choose-chat(int);
     callback open-chat(int);
+    // Whether it is a screenshot, and which one: -1 for all of them.
+    callback ask-delete(bool, int);
     callback toggle-save-chats;
 
     private property <bool> shows-chats;
@@ -147,13 +165,27 @@ export component GalleryWindow inherits Modal {
             }
         }
 
-        TextButton {
+        HorizontalLayout {
             x: parent.width - self.width;
             width: self.preferred-width;
-            height: 30px;
-            text: App.texts.open-folder;
-            icon: @image-url("icons/folder.svg");
-            clicked => { root.open-folder(!root.shows-chats); }
+            spacing: 8px;
+
+            TextButton {
+                width: self.preferred-width;
+                height: 30px;
+                text: App.texts.delete-all;
+                icon: @image-url("icons/clean.svg");
+                enabled: (root.shows-chats ? root.chats.length : root.shot-count) > 0;
+                clicked => { root.ask-delete(!root.shows-chats, -1); }
+            }
+
+            TextButton {
+                width: self.preferred-width;
+                height: 30px;
+                text: App.texts.open-folder;
+                icon: @image-url("icons/folder.svg");
+                clicked => { root.open-folder(!root.shows-chats); }
+            }
         }
     }
 
@@ -168,6 +200,7 @@ export component GalleryWindow inherits Modal {
             image-height: root.shot-height;
             shot: shot;
             clicked => { root.open-shot(i); }
+            delete => { root.ask-delete(true, i); }
         }
 
         if root.shot-count == 0: Label {
@@ -244,6 +277,14 @@ export component GalleryWindow inherits Modal {
                 enabled: root.chats.length > 0;
                 text: App.texts.open-file;
                 clicked => { root.open-chat(root.chosen-chat); }
+            }
+
+            TextButton {
+                width: self.preferred-width;
+                height: 32px;
+                enabled: root.chats.length > 0;
+                text: App.texts.delete-chat;
+                clicked => { root.ask-delete(false, root.chosen-chat); }
             }
         }
 
@@ -341,6 +382,59 @@ export component GalleryWindow inherits Modal {
                     checked: root.saves-chats;
                     clicked => { root.toggle-save-chats(); }
                 }
+            }
+        }
+    }
+}
+
+// Asks before deleting one or all of them.
+export component DeleteWindow inherits Modal {
+    in property <bool> shots;
+    in property <int> count;
+    // Only when it is one.
+    in property <string> name;
+    callback proceed;
+
+    private property <bool> is-one: root.name != "";
+
+    box-width: 420px;
+    title: root.is-one ? (root.shots ? App.texts.delete-shot : App.texts.delete-chat)
+        : root.shots ? App.texts.delete-shots-title : App.texts.delete-chats-title;
+
+    Label {
+        min-width: 0;
+        text: root.is-one ? root.name
+            : (root.shots ? App.texts.delete-shots-count : App.texts.delete-chats-count) + " " + root.count;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+
+    Label {
+        min-width: 0;
+        text: App.texts.delete-hint;
+        color: Theme.placeholder;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    Rectangle { height: 2px; }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        TextButton {
+            horizontal-stretch: 1;
+            text: App.texts.cancel;
+            clicked => { root.close(); }
+        }
+
+        TextButton {
+            horizontal-stretch: 1;
+            text: root.is-one ? App.texts.delete-one : App.texts.delete-all;
+            danger: true;
+            clicked => {
+                root.close();
+                root.proceed();
             }
         }
     }

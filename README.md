@@ -67,7 +67,7 @@ Además:
 - **Mientras juegas** espera como un icono junto al reloj, sin usar la red, y vuelve cuando cierras el juego. Si el juego se queda colgado al cerrarse, lo termina.
 - **Si el juego se cierra por un error**, te dice qué archivo falló y de qué mod es. En Ajustes > Diagnóstico revisa lo que suele causar problemas y prepara un informe para pedir ayuda.
 - **Ajustes de SA-MP** sin escribir comandos: límite de FPS, líneas y tamaño del chat, hora de los mensajes y más.
-- **Capturas y chats** a mano, con un buscador para todos los chats. Si quieres, guarda el de cada partida.
+- **Capturas y chats** a mano, con un buscador para todos los chats y la opción de borrar uno o todos. Si quieres, guarda el de cada partida.
 - **Tiempo jugado** en cada servidor. Solo se guarda en tu PC.
 - **Enlaces** `samp://` y `omp://`, si los activas en Ajustes > Avanzado.
 - **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.

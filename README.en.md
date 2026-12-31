@@ -67,7 +67,7 @@ Also:
 - **While you play** it waits as an icon next to the clock, without using the network, and comes back when you close the game. If the game hangs while closing, it ends it.
 - **If the game closes because of an error**, it tells you which file failed and which mod it belongs to. Settings > Diagnosis checks what usually causes problems and prepares a report to ask for help.
 - **SA-MP settings** without typing commands: FPS limit, chat lines and size, time of the messages and more.
-- **Screenshots and chats** at hand, with a search for all the chats. If you want, it saves the one of each game.
+- **Screenshots and chats** at hand, with a search for all the chats and the option to delete one or all of them. If you want, it saves the one of each game.
 - **Time played** in each server. It is only kept on your PC.
 - **Links** `samp://` and `omp://`, if you enable them in Settings > Advanced.
 - **Imports** the settings and favorites of the original launcher, and the nickname and folder of SA-MP, the first time you open it.

@@ -431,6 +431,19 @@ export struct Texts {
     done-save-chats-off: string,
     open-folder: string,
     gallery-short: string,
+    delete-shot: string,
+    delete-chat: string,
+    delete-one: string,
+    delete-all: string,
+    delete-shots-title: string,
+    delete-chats-title: string,
+    delete-shots-count: string,
+    delete-chats-count: string,
+    delete-hint: string,
+    done-deleted: string,
+    done-recycled-one: string,
+    done-recycled: string,
+    error-delete: string,
     play-time: string,
     close: string,
     minimize: string,
@@ -800,6 +813,7 @@ export component IconBox inherits Rectangle {
     in property <length> icon-size;
     in property <brush> icon-color;
     in property <bool> clickable;
+    out property <bool> has-hover: touch.has-hover;
     callback clicked;
 
     width: Theme.box;

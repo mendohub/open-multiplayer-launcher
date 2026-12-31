@@ -3,7 +3,7 @@ import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
 import { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModAction, ModCategory, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 import { AddWindow, CrashWindow, FilterWindow, JoinWindow, LinkWindow, ResetWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
-import { GalleryWindow } from "gallery.slint";
+import { DeleteWindow, GalleryWindow } from "gallery.slint";
 import { ModActionWindow, ModsNoticeWindow, ModsView, ModWindow } from "mods.slint";
 import { CloneWindow, ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
@@ -577,6 +577,11 @@ export component MainWindow inherits Window {
     in-out property <[string]> chat-lines;
     in-out property <string> chat-query;
     in-out property <bool> save-chats;
+    // Over the gallery, about its files.
+    in-out property <bool> asks-delete;
+    in-out property <bool> deletes-shots;
+    in-out property <int> delete-count;
+    in-out property <string> delete-name;
     in-out property <SampSettings> samp-settings;
     in-out property <string> custom-exe;
     in-out property <string> model-cache;
@@ -678,6 +683,8 @@ export component MainWindow inherits Window {
     callback search-chats(string);
     callback choose-chat(int);
     callback open-chat(int);
+    callback ask-delete(bool, int);
+    callback delete-files;
     callback toggle-save-chats;
     callback choose-join-profile(int);
     callback visible-changed(int, int);
@@ -1772,7 +1779,24 @@ export component MainWindow inherits Window {
         search(text) => { root.search-chats(text); }
         choose-chat(index) => { root.choose-chat(index); }
         open-chat(index) => { root.open-chat(index); }
+        ask-delete(shots, index) => { root.ask-delete(shots, index); }
         toggle-save-chats => { root.toggle-save-chats(); }
+    }
+
+    if root.dialog == Dialog.gallery && root.asks-delete: DeleteWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        shots: root.deletes-shots;
+        count: root.delete-count;
+        name: root.delete-name;
+        close => {
+            root.asks-delete = false;
+            // The keys are for the gallery again.
+            App.fields-left += 1;
+        }
+        proceed => { root.delete-files(); }
     }
 
     if root.dialog == Dialog.install: InstallWindow {
