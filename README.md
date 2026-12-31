@@ -103,6 +103,8 @@ Los dos están en [**Releases**](https://github.com/mendohub/open-multiplayer-la
 
 **Necesitas** Windows 7 SP1 o posterior (32 o 64 bits) y tu propia copia de GTA San Andreas, con el `gta_sa.exe` de la versión 1.0 US. SA-MP lo puede instalar el launcher.
 
+> En Windows 7 solo está probada la instalación del launcher y de sus componentes (SP1 de 32 bits). Todavía no se ha probado lanzar el juego.
+
 ### Portable
 
 1. Crea una carpeta solo para el launcher, por ejemplo `C:\Juegos\Launcher`.

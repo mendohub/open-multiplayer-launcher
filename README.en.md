@@ -103,6 +103,8 @@ Both are in [**Releases**](https://github.com/mendohub/open-multiplayer-launcher
 
 **You need** Windows 7 SP1 or later (32 or 64-bit) and your own copy of GTA San Andreas, with the `gta_sa.exe` of version 1.0 US. The launcher can install SA-MP.
 
+> In Windows 7, only installing the launcher and its components has been tested (32-bit SP1). Launching the game has not been tested yet.
+
 ### Portable
 
 1. Create a folder only for the launcher, for example `C:\Games\Launcher`.
