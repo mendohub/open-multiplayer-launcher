@@ -11,7 +11,7 @@
 [![Build](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=build)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-897AF1?style=flat-square)
 ![Rust](https://img.shields.io/badge/made%20with-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
-![Portable](https://img.shields.io/badge/portable-13%20MB-897AF1?style=flat-square)
+![Portable](https://img.shields.io/badge/portable-14.4%20MB-897AF1?style=flat-square)
 [![License](https://img.shields.io/badge/license-MPL--2.0%20%2B%20trademark-897AF1?style=flat-square)](./LICENSE)
 
 [**Download**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) · [Install](#download-and-install) · [Features](#features) · [Performance](#performance) · [Mods](#mods) · [FAQ](#faq) · [Build](#build)
@@ -86,7 +86,7 @@ That leaves more memory and processor free for the game:
 | **Processor** with the list open | 1.4% | **0.1%** | 10 times less |
 | **Processor** minimized | 0.5% | **0%** | |
 | **Processes** | 7 | **1** | |
-| **Executable** | 8.9 MB, and needs WebView2 | 13 MB, with nothing else | |
+| **Executable** | 8.9 MB, and needs WebView2 | 14.4 MB, with nothing else | |
 
 <details>
 <summary><b>How was it measured?</b></summary>

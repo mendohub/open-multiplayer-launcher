@@ -11,7 +11,7 @@
 [![Compilación](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=compilaci%C3%B3n)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
 ![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%7C%2011-897AF1?style=flat-square)
 ![Rust](https://img.shields.io/badge/hecho%20con-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
-![Portable](https://img.shields.io/badge/portable-13%20MB-897AF1?style=flat-square)
+![Portable](https://img.shields.io/badge/portable-14%2C4%20MB-897AF1?style=flat-square)
 [![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
 
 [**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) · [Instalación](#descarga-e-instalación) · [Funciones](#funciones) · [Rendimiento](#rendimiento) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
@@ -86,7 +86,7 @@ Así quedan más memoria y más procesador libres para el juego:
 | **Procesador** con la lista abierta | 1,4 % | **0,1 %** | 10 veces menos |
 | **Procesador** minimizado | 0,5 % | **0 %** | |
 | **Procesos** | 7 | **1** | |
-| **Ejecutable** | 8,9 MB, y usa WebView2 | 13 MB, sin nada más | |
+| **Ejecutable** | 8,9 MB, y usa WebView2 | 14,4 MB, sin nada más | |
 
 ## Descarga e instalación
 
