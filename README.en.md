@@ -40,14 +40,14 @@ Chart, average and jitter of the selected server, with its players and rules.
 <td width="33%" valign="top">
 <img src="./docs/images/icons/profiles.svg" width="28" alt=""><br>
 <b>Profiles</b><br>
-Several copies of the game, each with its SA-MP version and its mods.
+Several copies of the game, each with its SA-MP version and its mods. Clone them with a click and choose which one to use in each server.
 </td>
 </tr>
 <tr>
 <td valign="top">
 <img src="./docs/images/icons/mods.svg" width="28" alt=""><br>
 <b>Catalog of mods</b><br>
-Install, repair, update and uninstall them with a click.
+Install, repair, update, disable and uninstall them with a click.
 </td>
 <td valign="top">
 <img src="./docs/images/icons/features.svg" width="28" alt=""><br>
@@ -65,6 +65,10 @@ It tells you about new versions, but updates nothing without asking. No telemetr
 Also:
 
 - **While you play** it waits as an icon next to the clock, without using the network, and comes back when you close the game. If the game hangs while closing, it ends it.
+- **If the game closes because of an error**, it tells you which file failed and which mod it belongs to. Settings > Diagnosis checks what usually causes problems and prepares a report to ask for help.
+- **SA-MP settings** without typing commands: FPS limit, chat lines and size, time of the messages and more.
+- **Screenshots and chats** at hand, with a search for all the chats. If you want, it saves the one of each game.
+- **Time played** in each server. It is only kept on your PC.
 - **Links** `samp://` and `omp://`, if you enable them in Settings > Advanced.
 - **Imports** the settings and favorites of the original launcher, and the nickname and folder of SA-MP, the first time you open it.
 - **Three languages:** English, Spanish and Portuguese.
@@ -119,7 +123,7 @@ Both are in [**Releases**](https://github.com/mendohub/open-multiplayer-launcher
 3. In **Profiles**, choose the folder of your GTA San Andreas. If it does not have SA-MP, use **Install SA-MP**.
 4. Choose a server and join.
 
-To move it, close it and move the whole folder. To remove it, disable the links in Settings > Advanced, if you had enabled them, and delete the folder.
+To move it, close it and move the whole folder. To remove it, disable the links in Settings > Advanced, if you had enabled them, and delete the folder. To start again without removing it, use "Delete all data" in the same place: your games are not changed.
 
 ### Installer
 
@@ -237,7 +241,7 @@ With another antivirus the steps are different, but the idea is the same: check 
 
 ### Profiles
 
-Keep a copy of the game for each purpose and switch between them with a button. To sort them, press and hold one and drag it; favorite servers are sorted the same way. The launcher also checks whether Windows is missing something that the game, SA-MP or the mods need (DirectX 9, Visual C++ or the graphics driver), and installs DirectX and Visual C++.
+Keep a copy of the game for each purpose and switch between them with a button. To try something without risk, clone one with all its mods. When you join a server you can choose the profile to use, and the launcher remembers it for that server. To sort them, press and hold one and drag it; favorite servers are sorted the same way. The launcher also checks whether Windows is missing something that the game, SA-MP or the mods need (DirectX 9, Visual C++ or the graphics driver), and installs DirectX and Visual C++.
 
 <div align="center">
 <img src="./docs/images/en/profiles.png" alt="Profiles tab, with three copies of the game" width="850">
@@ -245,7 +249,7 @@ Keep a copy of the game for each purpose and switch between them with a button. 
 
 ### Mods
 
-Every mod shows its cover, its information and the compatible SA-MP versions, and all of them are sorted into categories. If it needs another one that you do not have, both are installed; if you already have it, in any version, it stays as it is. Uninstalling it brings back the files of the game that it had replaced. Before the first one, the launcher warns about the risks and asks to accept them: mods are used at your own risk.
+Every mod shows its cover, its information and the compatible SA-MP versions, and all of them are sorted into categories. If it needs another one that you do not have, both are installed; if you already have it, in any version, it stays as it is. Uninstalling it brings back the files of the game that it had replaced. You can also disable it for a while: its files are kept aside and come back as they were. Before the first one, the launcher warns about the risks and asks to accept them: mods are used at your own risk.
 
 <div align="center">
 <img src="./docs/images/en/mods.png" alt="Mods tab, with the catalog" width="850">
@@ -254,7 +258,7 @@ Every mod shows its cover, its information and the compatible SA-MP versions, an
 
 ### Your way
 
-Skip the loading screen of the game, or let the launcher and the mods update on their own. The three options are off by default.
+Skip the loading screen of the game, show on Discord which server you are playing on, or let the launcher and the mods update on their own. You choose what to turn on.
 
 <div align="center">
 <img src="./docs/images/en/settings.png" alt="Settings, Features section" width="850">
@@ -271,10 +275,11 @@ Everything stays next to the executable:
 | File | Content |
 |---|---|
 | `omp-launcher.json` | Settings, favorites and recent servers, including saved server passwords |
-| `omp-launcher.log` | Log of the last run |
+| `omp-launcher.log` | Log of what the launcher does, to find the cause of a failure. It has no passwords, nicknames or your Windows user name. When it reaches 512 KB it becomes `omp-launcher.old.log`, so both of them are never over 1 MB |
 | `omp-launcher-files/` | `omp-client.dll`, the catalog of mods and the SA-MP files that have been downloaded |
+| `omp-launcher-chats/` | The chat of each game, only if you turn it on |
 
-In the folder of a game it keeps `omp-launcher-mods.json`, with the mods that it installed there, and `omp-launcher-backup/`, with the files that they replaced.
+In the folder of a game it keeps `omp-launcher-mods.json`, with the mods that it installed there, `omp-launcher-backup/`, with the files that they replaced, and `omp-launcher-disabled/`, with the ones of the disabled mods. If you change the settings of SA-MP or Discord, it writes them where the game reads them: `sa-mp.cfg` and `omp.cfg`, in `Documents\GTA San Andreas User Files`.
 
 If the folder of the launcher cannot be written, for example inside `Program Files`, it uses `%LOCALAPPDATA%\mp.open.launcher`. In the registry it only writes the model cache folder that SA-MP needs and, if you enable them, the links.
 
@@ -288,7 +293,7 @@ There is no telemetry. It only uses the network for this:
 
 | What for | Where from |
 |---|---|
-| Server list | `api.open.mp` and [SAMonitor](https://sam.markski.ar). If one fails, it uses the other |
+| Server list | `api.open.mp` and [SAMonitor](https://sam.markski.ar). If one fails, it uses the other. A server that is listed with several addresses is shown only once |
 | `omp-client.dll` and SA-MP | `assets.open.mp`. Their MD5 is checked |
 | DirectX and Visual C++ | `download.microsoft.com` and `download.visualstudio.microsoft.com`. Their MD5 is checked and Windows asks for permission |
 | New versions and mods | The releases of this project on GitHub and, for ModernCore, the ones of its author. Never the ones of open.mp. Their SHA-256 is checked |
@@ -304,7 +309,7 @@ It looks for a new version of the launcher when it opens, and of the mods when y
 
 Only when you install SA-MP or a mod. The option to skip the loading screen works in memory while the game starts, without changing any file.
 
-The launcher adjusts a copy of `omp-client.dll` on your computer before loading it: it has no in-game launcher (F9), its settings are in the pause menu, and its loading screen, which could be left black, is fixed. The details are in `native/src/omp_client.rs`.
+The launcher adjusts a copy of `omp-client.dll` on your computer before loading it: it has no in-game launcher (F9) and does not add its settings to the pause menu, because they are in Settings > Features, and its loading screen, which could be left black, is fixed. The details are in `native/src/omp_client.rs`.
 
 </details>
 

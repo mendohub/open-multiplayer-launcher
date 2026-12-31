@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
+use slint::SharedString;
 
-use crate::{files, game};
+use crate::{files, game, texts};
 
 const FILE_NAME: &str = "omp-launcher.json";
 /// The newest first: its files win.
@@ -40,6 +41,19 @@ pub struct Profile {
 pub struct ServerSettings {
     pub ip_port: String,
     pub nickname: Option<String>,
+    /// The profile to play there with. Without one, the one in use.
+    pub game_dir: Option<String>,
+    pub played_seconds: u64,
+}
+
+/// A game that this launcher opened, to know it again after being closed.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Session {
+    pub ip_port: String,
+    pub game_dir: String,
+    /// In seconds from 1970.
+    pub started: u64,
 }
 
 // The names match what the previous launcher saved, so it can be imported.
@@ -69,6 +83,8 @@ pub struct Data {
     pub favorites: Vec<SavedServer>,
     pub recently_joined: Vec<SavedServer>,
     pub per_server_settings: Vec<ServerSettings>,
+    pub session: Option<Session>,
+    pub save_chats: bool,
 }
 
 pub struct Store {
@@ -117,6 +133,24 @@ impl Store {
     }
 }
 
+impl Store {
+    /// As if the launcher had never been used. The files of the user are not
+    /// here: games, mods, screenshots and chats.
+    pub fn reset(&mut self) {
+        let _ = fs::remove_file(self.dir.join(FILE_NAME).with_extension("damaged.json"));
+        for name in PREVIOUS_NAMES {
+            let _ = fs::remove_file(self.dir.join(format!("{name}.json")));
+        }
+        // Found again as the first time, but without the name of the player.
+        let game_dir = game::samp_settings().0.unwrap_or_default();
+        let game_dir = game_dir.to_string_lossy().into_owned();
+        self.data = Data { game_dir, ..Default::default() };
+        // The user wants to lose even the one that could not be read.
+        self.read_only = false;
+        self.save();
+    }
+}
+
 impl Data {
     pub fn add_recent_nickname(&mut self, name: &str) {
         self.recent_nicknames.retain(|other| !other.eq_ignore_ascii_case(name));
@@ -136,6 +170,35 @@ impl Data {
             self.per_server_settings.len() - 1
         });
         &mut self.per_server_settings[index]
+    }
+
+    /// How long the user played there. Empty until the first minute.
+    pub fn played(&self, key: &str) -> SharedString {
+        let seconds = self.server_settings(key).map_or(0, |settings| settings.played_seconds);
+        if seconds < 60 {
+            return SharedString::new();
+        }
+        texts::duration(seconds).into()
+    }
+
+    /// The profile chosen for that server, if it still exists.
+    pub fn own_profile(&self, key: &str) -> Option<usize> {
+        let game_dir = self.server_settings(key)?.game_dir.as_ref()?;
+        self.profiles.iter().position(|profile| profile.game_dir == *game_dir)
+    }
+
+    /// The game to play with in that server.
+    pub fn game_dir_for(&self, key: &str) -> &str {
+        self.own_profile(key).map_or(&self.game_dir, |index| &self.profiles[index].game_dir)
+    }
+
+    /// A profile has another folder now, or it was removed.
+    pub fn move_own_profiles(&mut self, from: &str, to: Option<&str>) {
+        for settings in &mut self.per_server_settings {
+            if settings.game_dir.as_deref() == Some(from) {
+                settings.game_dir = to.map(str::to_owned);
+            }
+        }
     }
 }
 
@@ -164,7 +227,7 @@ pub fn adopt_previous_names(dir: &Path) {
     }
 }
 
-fn is_writable(dir: &Path) -> bool {
+pub fn is_writable(dir: &Path) -> bool {
     let probe = dir.join(".omp-launcher-write-test");
     let writable = fs::write(&probe, b"").is_ok();
     let _ = fs::remove_file(probe);
@@ -280,6 +343,25 @@ mod tests {
 
         let saved = serde_json::to_string(&data).unwrap();
         assert_eq!(serde_json::from_str::<Data>(&saved).unwrap(), data);
+    }
+
+    #[test]
+    fn a_server_can_have_its_own_profile() {
+        let profile = |name: &str| Profile { name: name.into(), game_dir: name.into() };
+        let mut data = Data {
+            game_dir: "a".into(),
+            profiles: vec![profile("a"), profile("b")],
+            ..Default::default()
+        };
+        assert_eq!((data.own_profile("s"), data.game_dir_for("s")), (None, "a"));
+        data.server_settings_mut("s").game_dir = Some("b".into());
+        assert_eq!((data.own_profile("s"), data.game_dir_for("s")), (Some(1), "b"));
+        data.profiles[1].game_dir = "c".into();
+        assert_eq!(data.game_dir_for("s"), "a");
+        data.move_own_profiles("b", Some("c"));
+        assert_eq!(data.game_dir_for("s"), "c");
+        data.move_own_profiles("c", None);
+        assert_eq!(data.server_settings("s").unwrap().game_dir, None);
     }
 
     #[test]

@@ -48,6 +48,10 @@ impl ClientFiles {
         Ok(dll)
     }
 
+    pub fn has_omp_client(&self) -> bool {
+        matches(&self.root.join("omp").join(OMP_CLIENT_DLL), OMP_CLIENT_MD5)
+    }
+
     /// Folder with the verified SA-MP files. `needed` has their names in the
     /// archive and their checksums.
     pub fn samp_clients(
@@ -151,6 +155,7 @@ fn download_checked(
         return Err(LauncherError::Network("The download failed its check".to_string()));
     }
     fs::rename(&partial, target)?;
+    info!("Downloaded {}", target.display());
     Ok(())
 }
 

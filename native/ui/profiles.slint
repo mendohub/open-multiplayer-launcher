@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { App, ComponentRow, Components, ErrorBox, Fact, Field, Icon, Install, InstallButton, Label, Modal, ProfileRow, TextButton, Theme, ThinScrollBar } from "common.slint";
+import { App, CloneStatus, ComponentRow, Components, ErrorBox, Fact, Field, Icon, IconBox, Install, InstallButton, Label, Modal, ProfileRow, TextButton, Theme, ThinScrollBar } from "common.slint";
 
 component ProfileCard inherits Rectangle {
     in property <ProfileRow> profile;
@@ -8,6 +8,7 @@ component ProfileCard inherits Rectangle {
     callback use;
     callback install;
     callback edit;
+    callback clone;
 
     private property <length> button-width: (root.width - 30px - 16px) / 3;
 
@@ -59,6 +60,18 @@ component ProfileCard inherits Rectangle {
                     text: root.profile.path;
                     font-size: 12.5px;
                     color: Theme.placeholder;
+                }
+            }
+
+            if root.profile.has-game: VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: start;
+                TextButton {
+                    horizontal-stretch: 0;
+                    height: 28px;
+                    text: App.texts.clone;
+                    icon: @image-url("icons/copy.svg");
+                    clicked => { root.clone(); }
                 }
             }
         }
@@ -204,6 +217,7 @@ export component ProfilesView inherits Rectangle {
     callback install(int);
     // -1 to create one.
     callback edit(int);
+    callback clone(int);
     callback open-components;
     // From a position to another one.
     callback reorder(int, int);
@@ -371,6 +385,7 @@ export component ProfilesView inherits Rectangle {
             use => { root.use(i); }
             install => { root.install(i); }
             edit => { root.edit(i); }
+            clone => { root.clone(i); }
         }
 
         AddCard {
@@ -476,6 +491,115 @@ export component ProfileWindow inherits Modal {
             } else {
                 root.confirm-remove = true;
             }
+        }
+    }
+
+    init => { name-field.focus-input(); }
+}
+
+export component CloneWindow inherits Modal {
+    in property <CloneStatus> status;
+    in-out property <string> name;
+    in-out property <string> dir;
+    callback browse;
+    callback start;
+    callback cancel;
+
+    box-width: 560px;
+    title: App.texts.clone-profile + ": " + root.status.profile;
+    takes-focus: false;
+    accepted => { root.start(); }
+
+    Label {
+        min-width: 0;
+        text: App.texts.clone-hint;
+        color: Theme.placeholder;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Fact {
+            horizontal-stretch: 1;
+            preferred-width: 0;
+            icon: @image-url("icons/size.svg");
+            name: App.texts.size;
+            value: root.status.size;
+        }
+
+        Fact {
+            horizontal-stretch: 1;
+            preferred-width: 0;
+            icon: @image-url("icons/folder.svg");
+            name: App.texts.free-space;
+            value: root.status.free;
+        }
+    }
+
+    Label {
+        text: App.texts.profile-name + ":";
+        font-weight: 600;
+    }
+
+    name-field := Field {
+        height: 33px;
+        inset: 8px;
+        text <=> root.name;
+        accepted => { root.start(); }
+    }
+
+    Label {
+        text: App.texts.clone-dir + ":";
+        font-weight: 600;
+    }
+
+    HorizontalLayout {
+        height: 33px;
+        spacing: 8px;
+
+        Field {
+            horizontal-stretch: 1;
+            inset: 8px;
+            text <=> root.dir;
+            accepted => { root.start(); }
+        }
+
+        TextButton {
+            width: 105px;
+            enabled: !root.status.running;
+            text: App.texts.browse;
+            clicked => { root.browse(); }
+        }
+    }
+
+    if root.status.error != "": ErrorBox { text: root.status.error; }
+
+    Rectangle { height: 3px; }
+
+    HorizontalLayout {
+        height: 38px;
+        spacing: 8px;
+
+        InstallButton {
+            horizontal-stretch: 1;
+            height: 38px;
+            main: true;
+            enabled: true;
+            running: root.status.running;
+            progress: root.status.progress;
+            working: App.texts.copying;
+            advancing: App.texts.copying;
+            text: App.texts.clone;
+            clicked => { root.start(); }
+        }
+
+        if root.status.running: TextButton {
+            width: 130px;
+            height: 38px;
+            text: App.texts.cancel;
+            clicked => { root.cancel(); }
         }
     }
 

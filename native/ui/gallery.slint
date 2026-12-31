@@ -1,0 +1,347 @@
+import { ListView } from "std-widgets.slint";
+import { App, Chat, Field, Icon, Label, Modal, Shot, Switch, TextButton, Theme, ThinScrollBar } from "common.slint";
+import { CategoryButton } from "mods.slint";
+
+component ShotCard inherits Rectangle {
+    in property <Shot> shot;
+    in property <length> image-height;
+    callback clicked;
+
+    Rectangle {
+        y: 0;
+        height: root.image-height;
+        border-radius: 5px;
+        background: root.shot.image.width > 0 ? transparent : Theme.item;
+
+        if root.shot.image.width == 0: Icon {
+            source: @image-url("icons/gallery.svg");
+            size: 28px;
+            color: Theme.border;
+        }
+
+        if root.shot.image.width > 0: Image {
+            width: 100%;
+            height: 100%;
+            source: root.shot.image;
+            image-fit: fill;
+        }
+
+        Rectangle {
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: touch.has-hover ? Theme.accent : Theme.border;
+        }
+    }
+
+    Label {
+        y: root.image-height + 2px;
+        width: 100%;
+        height: 18px;
+        text: root.shot.name;
+        font-size: 12px;
+        color: touch.has-hover ? Theme.text : Theme.placeholder;
+        horizontal-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ChatRow inherits Rectangle {
+    in property <Chat> chat;
+    in property <bool> chosen;
+    callback clicked;
+
+    height: root.chat.detail == "" ? 32px : 46px;
+
+    Rectangle {
+        y: 0;
+        height: parent.height - 3px;
+        border-radius: Theme.radius;
+        background: root.chosen ? Theme.row : touch.has-hover ? Theme.item : transparent;
+
+        VerticalLayout {
+            padding-left: 9px;
+            padding-right: 9px;
+            alignment: center;
+
+            Label {
+                min-width: 0;
+                text: root.chat.title;
+                font-size: 13px;
+                font-weight: root.chosen ? 600 : 400;
+            }
+
+            if root.chat.detail != "": Label {
+                min-width: 0;
+                text: root.chat.detail;
+                font-size: 12px;
+                color: Theme.placeholder;
+            }
+        }
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component GalleryWindow inherits Modal {
+    in property <bool> loading;
+    in property <[Shot]> shots;
+    in property <int> shot-count;
+    in property <int> page;
+    in property <int> pages;
+    in property <[Chat]> chats;
+    in property <int> chosen-chat;
+    in property <[string]> lines;
+    in-out property <string> query;
+    in property <bool> saves-chats;
+    callback shots-resized(length, length);
+    // How many pages forward.
+    callback turn(int);
+    callback open-shot(int);
+    // Whether it is the one of the screenshots.
+    callback open-folder(bool);
+    callback search(string);
+    callback choose-chat(int);
+    callback open-chat(int);
+    callback toggle-save-chats;
+
+    private property <bool> shows-chats;
+    private property <length> inner-width: min(root.box-width, root.width - 40px) - 30px;
+    private property <length> inner-height: min(500px, root.height - 130px);
+    private property <length> gap: 8px;
+    // Whole pixels, or the images would be scaled again.
+    private property <length> shot-width: floor((root.inner-width - 3 * root.gap) / 4 / 1phx) * 1phx;
+    private property <length> shot-height: floor((root.inner-height - 38px - 3 * 20px - 2 * root.gap) / 3 / 1phx) * 1phx;
+
+    changed shot-width => { root.shots-resized(root.shot-width, root.shot-height); }
+    changed shot-height => { root.shots-resized(root.shot-width, root.shot-height); }
+    init => { root.shots-resized(root.shot-width, root.shot-height); }
+
+    box-width: 920px;
+    box-max-width: 920px;
+    title: App.texts.gallery;
+
+    Rectangle {
+        height: 30px;
+
+        HorizontalLayout {
+            x: 0;
+            width: self.preferred-width;
+            spacing: 8px;
+
+            CategoryButton {
+                name: App.texts.screenshots;
+                count: root.shot-count;
+                selected: !root.shows-chats;
+                clicked => { root.shows-chats = false; }
+            }
+
+            CategoryButton {
+                name: App.texts.chats;
+                count: root.chats.length;
+                selected: root.shows-chats;
+                clicked => { root.shows-chats = true; }
+            }
+        }
+
+        TextButton {
+            x: parent.width - self.width;
+            width: self.preferred-width;
+            height: 30px;
+            text: App.texts.open-folder;
+            icon: @image-url("icons/folder.svg");
+            clicked => { root.open-folder(!root.shows-chats); }
+        }
+    }
+
+    if !root.shows-chats: Rectangle {
+        height: root.inner-height;
+
+        for shot[i] in root.shots: ShotCard {
+            x: mod(i, 4) * (root.shot-width + root.gap);
+            y: floor(i / 4) * (root.shot-height + 20px + root.gap);
+            width: root.shot-width;
+            height: root.shot-height + 20px;
+            image-height: root.shot-height;
+            shot: shot;
+            clicked => { root.open-shot(i); }
+        }
+
+        if root.shot-count == 0: Label {
+            width: 100%;
+            text: root.loading ? App.texts.mods-loading : App.texts.no-screenshots;
+            color: Theme.placeholder;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.pages > 1: HorizontalLayout {
+            y: parent.height - 30px;
+            height: 30px;
+            alignment: center;
+            spacing: 10px;
+
+            TextButton {
+                width: 40px;
+                height: 30px;
+                text: "‹";
+                tip: App.texts.previous-page;
+                enabled: root.page > 0;
+                clicked => { root.turn(-1); }
+            }
+
+            Label {
+                width: 80px;
+                text: (root.page + 1) + " / " + root.pages;
+                horizontal-alignment: center;
+            }
+
+            TextButton {
+                width: 40px;
+                height: 30px;
+                text: "›";
+                tip: App.texts.next-page;
+                enabled: root.page < root.pages - 1;
+                clicked => { root.turn(1); }
+            }
+        }
+    }
+
+    if root.shows-chats: VerticalLayout {
+        height: root.inner-height;
+        spacing: root.gap;
+
+        HorizontalLayout {
+            height: 32px;
+            spacing: root.gap;
+
+            Rectangle {
+                horizontal-stretch: 1;
+
+                Field {
+                    width: 100%;
+                    height: 100%;
+                    inset: 32px;
+                    placeholder: App.texts.search-chats;
+                    text <=> root.query;
+                    edited(text) => { root.search(text); }
+                }
+
+                Icon {
+                    x: 10px;
+                    source: @image-url("icons/search.svg");
+                    size: 14px;
+                    color: Theme.placeholder;
+                }
+            }
+
+            TextButton {
+                width: self.preferred-width;
+                height: 32px;
+                enabled: root.chats.length > 0;
+                text: App.texts.open-file;
+                clicked => { root.open-chat(root.chosen-chat); }
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: root.gap;
+
+            Rectangle {
+                width: 190px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                chat-list := ListView {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 20px;
+                    height: parent.height - 12px;
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: always-off;
+
+                    for chat[i] in root.chats: ChatRow {
+                        chat: chat;
+                        chosen: i == root.chosen-chat;
+                        clicked => { root.choose-chat(i); }
+                    }
+                }
+
+                ThinScrollBar {
+                    x: parent.width - self.width - 4px;
+                    y: chat-list.y;
+                    height: chat-list.height;
+                    content: chat-list.content-height;
+                    offset <=> chat-list.content-y;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.item;
+
+                line-list := ListView {
+                    x: 11px;
+                    y: 8px;
+                    width: parent.width - 28px;
+                    height: parent.height - 16px;
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: always-off;
+
+                    for line in root.lines: Label {
+                        width: line-list.width;
+                        text: line;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                        overflow: clip;
+                    }
+                }
+
+                ThinScrollBar {
+                    x: parent.width - self.width - 5px;
+                    y: line-list.y;
+                    height: line-list.height;
+                    content: line-list.content-height;
+                    offset <=> line-list.content-y;
+                }
+
+                if root.lines.length == 0: Label {
+                    text: root.chats.length > 0 ? "" : root.query == "" ? App.texts.no-chats : App.texts.no-chats-found;
+                    color: Theme.placeholder;
+                }
+
+                property <int> chosen: root.chosen-chat;
+                changed chosen => { line-list.content-y = 0; }
+            }
+        }
+
+        HorizontalLayout {
+            height: 24px;
+            spacing: 10px;
+
+            Label {
+                horizontal-stretch: 1;
+                min-width: 0;
+                text: App.texts.save-chats;
+                font-size: 13px;
+                color: Theme.placeholder;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    checked: root.saves-chats;
+                    clicked => { root.toggle-save-chats(); }
+                }
+            }
+        }
+    }
+}

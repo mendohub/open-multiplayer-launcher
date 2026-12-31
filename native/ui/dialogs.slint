@@ -1,5 +1,5 @@
 import { ListView, ScrollView } from "std-widgets.slint";
-import { App, CheckBox, Choice, ErrorBox, Fact, Field, Icon, InstallButton, Join, JoinAction, Label, Modal, NicknameField, PopupList, TextButton, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { App, CheckBox, CheckLevel, CheckRow, Choice, Crash, Diagnosis, ErrorBox, Fact, Field, Icon, InstallButton, Join, JoinAction, Label, Modal, NicknameField, PopupList, SampSettings, Switch, TextButton, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 
 component FieldTitle inherits HorizontalLayout {
     in property <image> icon;
@@ -29,6 +29,7 @@ export component JoinWindow inherits Rectangle {
     in property <string> default-nickname;
     in-out property <string> nickname <=> nickname-field.text;
     in-out property <string> password;
+    callback choose-profile(int);
     callback close;
     callback connect;
     callback browse;
@@ -159,12 +160,56 @@ export component JoinWindow inherits Rectangle {
                     }
                 }
 
-                if root.join.profile != "": Rectangle {
+                if root.join.played != "": Rectangle {
                     height: 36px;
                     border-radius: Theme.radius;
                     border-width: 1px;
                     border-color: Theme.border;
                     background: Theme.item;
+
+                    HorizontalLayout {
+                        padding-left: 11px;
+                        padding-right: 11px;
+                        spacing: 12px;
+
+                        Title {
+                            icon: @image-url("icons/recently.svg");
+                            text: App.texts.play-time;
+                        }
+
+                        Label {
+                            horizontal-stretch: 1;
+                            min-width: 0;
+                            text: root.join.played;
+                            font-weight: 600;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+
+                if root.join.profile != "": profile-box := Rectangle {
+                    height: 36px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: profile-touch.has-hover ? Theme.button-hover : Theme.border;
+                    background: Theme.item;
+
+                    profile-touch := TouchArea {
+                        enabled: !root.join.launching;
+                        clicked => { profile-list.show(); }
+                    }
+
+                    profile-list := PopupWindow {
+                        y: profile-box.height + 2px;
+                        width: profile-box.width;
+                        height: root.join.profiles.length * 27px + 2px;
+
+                        PopupList {
+                            items: root.join.profiles;
+                            current: root.join.chosen-profile;
+                            chosen(index) => { root.choose-profile(index); }
+                        }
+                    }
 
                     HorizontalLayout {
                         padding-left: 11px;
@@ -182,6 +227,16 @@ export component JoinWindow inherits Rectangle {
                             text: root.join.profile;
                             font-weight: 600;
                             horizontal-alignment: right;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Path {
+                                width: 10px;
+                                height: 6px;
+                                commands: "M 0 0 L 10 0 L 5 6 Z";
+                                fill: profile-touch.has-hover ? Theme.text : Theme.placeholder;
+                            }
                         }
                     }
                 }
@@ -259,6 +314,7 @@ export component JoinWindow inherits Rectangle {
                 x: parent.width - self.width - 11px;
                 y: 13px;
                 icon: @image-url("icons/window_close.svg");
+                tip: App.texts.close;
                 clicked => { root.close(); }
             }
         }
@@ -572,28 +628,6 @@ component SettingTitle inherits HorizontalLayout {
     }
 }
 
-component Switch inherits Rectangle {
-    in property <bool> checked;
-    callback clicked;
-
-    width: 38px;
-    height: 22px;
-    border-radius: 11px;
-    border-width: 1px;
-    border-color: root.checked ? Theme.accent : touch.has-hover ? Theme.placeholder : #5C596B;
-    background: root.checked ? Theme.accent : Theme.input;
-
-    Rectangle {
-        x: root.checked ? parent.width - self.width - 4px : 4px;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
-        background: root.checked ? Theme.text : Theme.placeholder;
-    }
-
-    touch := TouchArea { clicked => { root.clicked(); } }
-}
-
 component LinkButton inherits Rectangle {
     in property <string> text;
     callback clicked;
@@ -658,11 +692,197 @@ component Heart inherits VerticalLayout {
     }
 }
 
+// A number with buttons to change it.
+component NumberCard inherits Rectangle {
+    // All of them have the same.
+    preferred-width: 0;
+    in property <string> name;
+    in property <int> value;
+    in property <int> lowest;
+    in property <int> highest;
+    in property <int> step: 1;
+    callback changed-to(int);
+
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.item;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+
+        Label {
+            min-width: 0;
+            text: root.name;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+
+        HorizontalLayout {
+            height: 30px;
+            spacing: 6px;
+
+            TextButton {
+                width: 32px;
+                text: "−";
+                enabled: root.value > root.lowest;
+                clicked => { root.changed-to(max(root.lowest, (ceil(root.value / root.step) - 1) * root.step)); }
+            }
+
+            Label {
+                horizontal-stretch: 1;
+                text: root.value;
+                font-size: 16px;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+
+            TextButton {
+                width: 32px;
+                text: "+";
+                enabled: root.value < root.highest;
+                clicked => { root.changed-to(min(root.highest, (floor(root.value / root.step) + 1) * root.step)); }
+            }
+        }
+    }
+}
+
+component SwitchLine inherits HorizontalLayout {
+    in property <string> name;
+    in property <bool> checked;
+    callback clicked;
+
+    height: 26px;
+    spacing: 12px;
+
+    Label {
+        horizontal-stretch: 1;
+        min-width: 0;
+        text: root.name;
+        font-size: 14px;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        Switch {
+            checked: root.checked;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+component CheckLine inherits HorizontalLayout {
+    in property <CheckRow> check;
+
+    spacing: 11px;
+
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            source: root.check.level == CheckLevel.good ? @image-url("icons/check.svg") : @image-url("icons/warning.svg");
+            size: 15px;
+            color: root.check.level == CheckLevel.good ? Theme.play
+                : root.check.level == CheckLevel.bad ? Theme.favorite : #f5a04a;
+        }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 1px;
+
+        Label {
+            text: root.check.name;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        Label {
+            min-width: 0;
+            text: root.check.detail;
+            color: Theme.placeholder;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// The game failed: what is known about it, and what to do.
+export component CrashWindow inherits Modal {
+    in property <Crash> crash;
+    callback see-diagnosis;
+    callback copy-report;
+
+    box-width: 480px;
+    box-max-width: 480px;
+    title: App.texts.crash-title;
+    accepted => { root.close(); }
+
+    Label {
+        min-width: 0;
+        text: root.crash.cause;
+        wrap: word-wrap;
+    }
+
+    Rectangle { height: 2px; }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Fact {
+            horizontal-stretch: 1;
+            min-width: 0;
+            icon: @image-url("icons/exe.svg");
+            name: App.texts.crash-place;
+            value: root.crash.file != "" ? root.crash.file : "-";
+        }
+
+        Fact {
+            width: 124px;
+            icon: @image-url("icons/code.svg");
+            name: App.texts.crash-code;
+            value: root.crash.code != "" ? root.crash.code : "-";
+        }
+
+        Fact {
+            width: 112px;
+            icon: @image-url("icons/recently.svg");
+            name: App.texts.crash-lasted;
+            value: root.crash.lasted;
+        }
+    }
+
+    Rectangle { height: 2px; }
+
+    HorizontalLayout {
+        height: 36px;
+        spacing: 8px;
+
+        TextButton {
+            horizontal-stretch: 1;
+            icon: @image-url("icons/copy.svg");
+            text: App.texts.copy-report;
+            clicked => { root.copy-report(); }
+        }
+
+        TextButton {
+            horizontal-stretch: 1;
+            main: true;
+            icon: @image-url("icons/diagnosis.svg");
+            text: App.texts.see-diagnosis;
+            clicked => { root.see-diagnosis(); }
+        }
+    }
+}
+
 export component SettingsWindow inherits Modal {
     in-out property <string> custom-exe;
     in-out property <string> model-cache;
     in property <bool> links-enabled;
     in property <bool> skip-loading;
+    in property <bool> discord;
     in property <bool> auto-update;
     in property <bool> auto-mods;
     in property <int> language;
@@ -674,12 +894,21 @@ export component SettingsWindow inherits Modal {
     callback browse-model-cache;
     callback export-favorites;
     callback import-favorites;
+    callback ask-reset;
     callback toggle-links;
     callback toggle-skip-loading;
+    callback toggle-discord;
     callback toggle-auto-update;
     callback toggle-auto-mods;
+    callback run-diagnosis;
+    callback copy-report;
+    callback open-log;
+    callback samp-settings-changed;
 
-    private property <int> tab;
+    in-out property <SampSettings> samp;
+    in property <Diagnosis> diagnosis;
+    // See SETTINGS_DIAGNOSIS.
+    in-out property <int> tab;
 
     box-width: 860px;
     title: App.texts.settings;
@@ -710,17 +939,34 @@ export component SettingsWindow inherits Modal {
             }
 
             SettingsTab {
-                icon: @image-url("icons/language.svg");
-                text: App.texts.languages;
+                icon: @image-url("icons/samp.svg");
+                text: App.texts.tab-samp;
                 selected: root.tab == 2;
                 clicked => { root.tab = 2; }
             }
 
             SettingsTab {
-                icon: @image-url("icons/info.svg");
-                text: App.texts.tab-about;
+                icon: @image-url("icons/language.svg");
+                text: App.texts.languages;
                 selected: root.tab == 3;
                 clicked => { root.tab = 3; }
+            }
+
+            SettingsTab {
+                icon: @image-url("icons/diagnosis.svg");
+                text: App.texts.tab-diagnosis;
+                selected: root.tab == 4;
+                clicked => {
+                    root.tab = 4;
+                    root.run-diagnosis();
+                }
+            }
+
+            SettingsTab {
+                icon: @image-url("icons/info.svg");
+                text: App.texts.tab-about;
+                selected: root.tab == 5;
+                clicked => { root.tab = 5; }
             }
         }
 
@@ -823,6 +1069,21 @@ export component SettingsWindow inherits Modal {
                     }
                 }
 
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/clean.svg");
+                        name: App.texts.reset;
+                        hint: App.texts.reset-hint;
+
+                        TextButton {
+                            width: self.preferred-width;
+                            text: App.texts.reset-button;
+                            danger: true;
+                            clicked => { root.ask-reset(); }
+                        }
+                    }
+                }
+
                 if root.error != "": ErrorBox { text: root.error; }
             }
 
@@ -838,6 +1099,19 @@ export component SettingsWindow inherits Modal {
                         Switch {
                             checked: root.skip-loading;
                             clicked => { root.toggle-skip-loading(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/discord.svg");
+                        name: App.texts.discord;
+                        hint: App.texts.discord-hint;
+
+                        Switch {
+                            checked: root.discord;
+                            clicked => { root.toggle-discord(); }
                         }
                     }
                 }
@@ -870,6 +1144,124 @@ export component SettingsWindow inherits Modal {
             }
 
             if root.tab == 2: VerticalLayout {
+                spacing: 8px;
+
+                Label {
+                    min-width: 0;
+                    text: App.texts.samp-settings-hint;
+                    color: Theme.placeholder;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    NumberCard {
+                        horizontal-stretch: 1;
+                        name: App.texts.samp-fps;
+                        value: root.samp.fps;
+                        lowest: 20;
+                        highest: 90;
+                        step: 5;
+                        changed-to(value) => {
+                            root.samp.fps = value;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    NumberCard {
+                        horizontal-stretch: 1;
+                        name: App.texts.samp-lines;
+                        value: root.samp.lines;
+                        lowest: 10;
+                        highest: 20;
+                        changed-to(value) => {
+                            root.samp.lines = value;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    NumberCard {
+                        horizontal-stretch: 1;
+                        name: App.texts.samp-font-size;
+                        value: root.samp.font-size;
+                        lowest: -3;
+                        highest: 5;
+                        changed-to(value) => {
+                            root.samp.font-size = value;
+                            root.samp-settings-changed();
+                        }
+                    }
+                }
+
+                Card {
+                    SwitchLine {
+                        name: App.texts.samp-timestamps;
+                        checked: root.samp.timestamps;
+                        clicked => {
+                            root.samp.timestamps = !root.samp.timestamps;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    SwitchLine {
+                        name: App.texts.samp-bold;
+                        checked: root.samp.bold;
+                        clicked => {
+                            root.samp.bold = !root.samp.bold;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    SwitchLine {
+                        name: App.texts.samp-audio-messages;
+                        checked: root.samp.audio-messages;
+                        clicked => {
+                            root.samp.audio-messages = !root.samp.audio-messages;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    SwitchLine {
+                        name: App.texts.samp-away-status;
+                        checked: root.samp.away-status;
+                        clicked => {
+                            root.samp.away-status = !root.samp.away-status;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    SwitchLine {
+                        name: App.texts.samp-head-moves;
+                        checked: root.samp.head-moves;
+                        clicked => {
+                            root.samp.head-moves = !root.samp.head-moves;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    SwitchLine {
+                        name: App.texts.samp-hud-scale;
+                        checked: root.samp.hud-scale;
+                        clicked => {
+                            root.samp.hud-scale = !root.samp.hud-scale;
+                            root.samp-settings-changed();
+                        }
+                    }
+
+                    SwitchLine {
+                        name: App.texts.samp-multicore;
+                        checked: root.samp.multicore;
+                        clicked => {
+                            root.samp.multicore = !root.samp.multicore;
+                            root.samp-settings-changed();
+                        }
+                    }
+                }
+            }
+
+            if root.tab == 3: VerticalLayout {
                 spacing: 8px;
 
                 for language[i] in [
@@ -923,7 +1315,56 @@ export component SettingsWindow inherits Modal {
                 }
             }
 
-            if root.tab == 3: VerticalLayout {
+            if root.tab == 4: VerticalLayout {
+                spacing: 8px;
+
+                Label {
+                    min-width: 0;
+                    text: App.texts.diagnosis-hint;
+                    color: Theme.placeholder;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+
+                Card {
+                    if root.diagnosis.checks.length == 0: Label {
+                        text: App.texts.diagnosis-running;
+                        color: Theme.placeholder;
+                    }
+
+                    for check in root.diagnosis.checks: CheckLine { check: check; }
+                }
+
+                HorizontalLayout {
+                    height: 33px;
+                    spacing: 8px;
+
+                    TextButton {
+                        horizontal-stretch: 1;
+                        enabled: !root.diagnosis.running;
+                        icon: @image-url("icons/diagnosis.svg");
+                        text: root.diagnosis.running ? App.texts.diagnosis-running : App.texts.check-again;
+                        clicked => { root.run-diagnosis(); }
+                    }
+
+                    TextButton {
+                        horizontal-stretch: 1;
+                        icon: @image-url("icons/folder.svg");
+                        text: App.texts.open-log;
+                        clicked => { root.open-log(); }
+                    }
+
+                    TextButton {
+                        horizontal-stretch: 1;
+                        main: true;
+                        icon: @image-url("icons/copy.svg");
+                        text: App.texts.copy-report;
+                        clicked => { root.copy-report(); }
+                    }
+                }
+            }
+
+            if root.tab == 5: VerticalLayout {
                 spacing: 8px;
 
                 Card {
@@ -1009,6 +1450,50 @@ export component SettingsWindow inherits Modal {
 }
 
 // A new version of the launcher, which is only installed if the user wants.
+// Asks before deleting everything that the launcher knows about the user.
+export component ResetWindow inherits Modal {
+    callback proceed;
+
+    box-width: 440px;
+    title: App.texts.reset;
+
+    Label {
+        min-width: 0;
+        text: App.texts.reset-what;
+        wrap: word-wrap;
+    }
+
+    Label {
+        min-width: 0;
+        text: App.texts.reset-keeps;
+        color: Theme.placeholder;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    Rectangle { height: 2px; }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        TextButton {
+            horizontal-stretch: 1;
+            text: App.texts.cancel;
+            clicked => { root.close(); }
+        }
+
+        TextButton {
+            horizontal-stretch: 1;
+            text: App.texts.reset-button;
+            danger: true;
+            clicked => {
+                root.close();
+                root.proceed();
+            }
+        }
+    }
+}
+
 export component UpdateWindow inherits Modal {
     in property <Update> status;
     callback install;

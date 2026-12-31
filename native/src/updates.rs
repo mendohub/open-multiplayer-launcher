@@ -235,9 +235,9 @@ impl Ui {
         }
     }
 
-    /// Opens the version that took the place of this one. Not while something
-    /// depends on this one.
-    fn restart(&self) -> bool {
+    /// Opens the launcher again, or the version that took the place of this
+    /// one. Not while something depends on this one.
+    pub fn restart(&self) -> bool {
         if self.is_installing() {
             self.show_toast(Notice::Warning, |texts| texts.error_installing);
             return false;
@@ -255,7 +255,7 @@ impl Ui {
                 true
             }
             Err(error) => {
-                warn!("Could not open the new version: {error}");
+                warn!("Could not open the launcher again: {error}");
                 false
             }
         }

@@ -58,7 +58,8 @@ impl Data {
 
     fn remove_profile(&mut self, index: usize) {
         let was_active = self.active_profile() == Some(index);
-        self.profiles.remove(index);
+        let removed = self.profiles.remove(index);
+        self.move_own_profiles(&removed.game_dir, None);
         if was_active {
             self.game_dir = self.profiles.first().map(|p| p.game_dir.clone()).unwrap_or_default();
         }
@@ -72,11 +73,11 @@ fn is_same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn folder_name(dir: &Path) -> String {
+pub fn folder_name(dir: &Path) -> String {
     dir.file_name().map(|name| clean_name(&name.to_string_lossy())).unwrap_or_default()
 }
 
-fn clean_name(name: &str) -> String {
+pub fn clean_name(name: &str) -> String {
     let name: String = name.chars().filter(|c| !c.is_control()).take(MAX_NAME_LEN).collect();
     name.trim().to_string()
 }
@@ -100,7 +101,7 @@ fn size_of(dir: &Path) -> u64 {
 }
 
 /// Like Windows shows it.
-fn format_size(bytes: u64, language: Language) -> String {
+pub fn format_size(bytes: u64, language: Language) -> String {
     let megabytes = bytes as f64 / (1024.0 * 1024.0);
     if megabytes < 1000.0 {
         return format!("{megabytes:.0} MB");
@@ -113,7 +114,7 @@ fn format_size(bytes: u64, language: Language) -> String {
     }
 }
 
-fn describe(installed: Installed, texts: &Texts) -> SharedString {
+pub fn describe(installed: Installed, texts: &Texts) -> SharedString {
     match installed {
         Installed::No => texts.samp_missing.clone(),
         Installed::Original(index) => VERSIONS[index].name.into(),
@@ -296,7 +297,10 @@ impl Ui {
             let active = data.active_profile();
             let profile = Profile { name, game_dir: game_dir.clone() };
             match editing.and_then(|index| data.profiles.get_mut(index)) {
-                Some(edited) => *edited = profile,
+                Some(edited) => {
+                    let previous = std::mem::replace(edited, profile);
+                    data.move_own_profiles(&previous.game_dir, Some(&game_dir));
+                }
                 None => data.profiles.push(profile),
             }
             // The first one is used right away.
@@ -422,7 +426,7 @@ impl Ui {
 }
 
 /// First what is quick to know, and then the sizes.
-fn check(dirs: Vec<String>, custom_exe: &str) {
+pub fn check(dirs: Vec<String>, custom_exe: &str) {
     let custom_exe = custom_exe.to_string();
     std::thread::spawn(move || {
         let show = |dir: &str, change: fn(&mut Details, Details), details: Details| {

@@ -3,17 +3,19 @@
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use log::warn;
+use log::{info, warn};
 use slint::{ComponentHandle, SharedString};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::constants::SAMP_DLL;
 use crate::errors::LauncherError;
+use crate::running::Closed;
 use crate::texts::Language;
 use crate::{
-    args, game, net, running, settings, signal, store, texts, with_ui, App, Join, JoinAction,
+    args, game, net, running, samp, settings, signal, store, texts, with_ui, App, Join, JoinAction,
     MainWindow, Notice, Server, Texts, Ui,
 };
 
@@ -46,6 +48,16 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
         });
     });
     let handler = ui.clone();
+    window.on_choose_join_profile(move |choice| {
+        let game_dir = {
+            let profiles = &handler.state.borrow().store.data.profiles;
+            let chosen = usize::try_from(choice - 1).ok().and_then(|index| profiles.get(index));
+            chosen.map(|profile| profile.game_dir.clone())
+        };
+        handler.edit_server_settings(|settings| settings.game_dir = game_dir);
+        handler.refresh_join_profile();
+    });
+    let handler = ui.clone();
     window.on_join_connect(move || handler.launch());
     window.on_join_browse(|| {
         // Without the game, it is still the same error and the same button.
@@ -60,10 +72,23 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     });
 }
 
-/// Only when there is more than one.
-fn chosen_profile(data: &store::Data) -> SharedString {
-    let active = data.active_profile().filter(|_| data.profiles.len() > 1);
-    active.map(|index| data.profiles[index].name.as_str().into()).unwrap_or_default()
+/// Which one is going to be used in that server, only when there is more than
+/// one to choose from.
+fn describe_profile(join: &mut Join, key: &str, data: &store::Data, texts: &Texts) {
+    let name = |index: usize| SharedString::from(&data.profiles[index].name);
+    let own = data.own_profile(key);
+    let active = data.active_profile();
+    join.profile = SharedString::new();
+    if let Some(used) = own.or(active).filter(|_| data.profiles.len() > 1) {
+        join.profile = name(used);
+        let in_use = match active {
+            Some(active) => slint::format!("{} ({})", texts.profile_in_use, name(active)),
+            None => texts.profile_in_use.clone(),
+        };
+        let all = std::iter::once(in_use).chain((0..data.profiles.len()).map(name));
+        join.profiles = all.collect::<Vec<_>>().as_slice().into();
+        join.chosen_profile = own.map_or(0, |index| index as i32 + 1);
+    }
 }
 
 /// What changes while the window is open.
@@ -123,10 +148,18 @@ impl Ui {
         }
         let game = running::find(&self.state.borrow().store.data.custom_exe);
         let Some(game) = game else { return false };
-        self.state.borrow_mut().playing = true;
+        {
+            let mut state = self.state.borrow_mut();
+            state.playing = true;
+            // It may be the one that this launcher opened before being closed.
+            let started = seconds(game.started());
+            let is_same = |session: &store::Session| session.started.abs_diff(started) <= 1;
+            state.store.data.session = state.store.data.session.take().filter(is_same);
+            info!("A game is open: {:?}", state.store.data.session);
+        }
         std::thread::spawn(move || {
-            game.wait();
-            with_ui(|ui| ui.game_closed());
+            let closed = game.wait();
+            with_ui(|ui| ui.game_closed(closed));
         });
         true
     }
@@ -155,17 +188,18 @@ impl Ui {
         let Some(index) = state.selected else { return };
         let server = &state.servers[index];
         let settings = state.store.data.server_settings(&server.key());
-        let game_dir = PathBuf::from(&state.store.data.game_dir);
         let data = &state.store.data;
+        let game_dir = PathBuf::from(data.game_dir_for(&server.key()));
         let mut join = Join {
             address: server.key().into(),
             omp: server.omp,
-            profile: chosen_profile(data),
             progress: -1.0,
             ..Default::default()
         };
+        join.played = data.played(&server.key());
         describe_server(&mut join, server);
         let texts = window.global::<App>().get_texts();
+        describe_profile(&mut join, &server.key(), data, &texts);
         if let Some(error) = problem(&game_dir, &data.custom_exe, &texts) {
             join.error = error;
             join.action = JoinAction::Browse;
@@ -188,11 +222,28 @@ impl Ui {
         self.update_join(|join| describe_server(join, server));
     }
 
+    /// The profile to play with is another one.
+    fn refresh_join_profile(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let texts = window.global::<App>().get_texts();
+        let state = self.state.borrow();
+        let Some(joining) = &state.joining else { return };
+        let key = state.servers[joining.server].key();
+        let data = &state.store.data;
+        let problem = problem(Path::new(data.game_dir_for(&key)), &data.custom_exe, &texts);
+        self.update_join(|join| {
+            describe_profile(join, &key, data, &texts);
+            join.action = if problem.is_some() { JoinAction::Browse } else { JoinAction::None };
+            join.error = problem.unwrap_or_default();
+        });
+    }
+
     fn launch(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let texts = window.global::<App>().get_texts();
         let join = window.get_join();
         let fail = |text: SharedString, action: JoinAction| {
+            info!("Told the user when joining: {text}");
             self.update_join(|join| {
                 join.error = text;
                 join.action = action;
@@ -225,7 +276,8 @@ impl Ui {
             if !game::is_valid_nickname(&nickname) {
                 return fail(texts.error_nickname_invalid, JoinAction::None);
             }
-            let game_dir = PathBuf::from(&state.store.data.game_dir);
+            let key = state.servers[index].key();
+            let game_dir = PathBuf::from(state.store.data.game_dir_for(&key));
             if let Some(error) = missing(&game_dir, &texts) {
                 return fail(error, JoinAction::Browse);
             }
@@ -245,9 +297,15 @@ impl Ui {
                 custom_exe: state.store.data.custom_exe.clone(),
                 data_dir: state.store.dir.clone(),
                 omp_client: true,
-                language: Language::from_code(&state.store.data.language),
                 skip_loading: state.store.data.skip_loading_screen,
             };
+            info!(
+                "Joining {} with the game in {}, SA-MP {:?}, skipping the loading screen: {}",
+                server.key(),
+                launch.game_dir.display(),
+                samp::installed(&launch.game_dir),
+                launch.skip_loading
+            );
             (server.addr.is_none().then(|| server.host.clone()), launch)
         };
         self.update_join(|join| {
@@ -273,18 +331,22 @@ impl Ui {
                 None => Err(Failure::Address),
             };
             let (game, result) = match result {
-                Ok(game) => (Some(game), Ok(())),
+                Ok(game) => {
+                    let game = running::Running::from(game);
+                    let started = seconds(game.started());
+                    (Some(game), Ok((launch.game_dir, started)))
+                }
                 Err(failure) => (None, Err(failure)),
             };
             with_ui(move |ui| ui.launched(&nickname, result));
             if let Some(game) = game {
-                running::Running::from(game).wait();
-                with_ui(|ui| ui.game_closed());
+                let closed = game.wait();
+                with_ui(|ui| ui.game_closed(closed));
             }
         });
     }
 
-    fn launched(&self, nickname: &str, result: Result<(), Failure>) {
+    fn launched(&self, nickname: &str, result: Result<(PathBuf, u64), Failure>) {
         let Some(window) = self.window.upgrade() else { return };
         self.update_join(|join| {
             join.launching = false;
@@ -300,7 +362,7 @@ impl Ui {
             return;
         };
         match result {
-            Ok(()) => {
+            Ok((game_dir, started)) => {
                 window.set_join_open(false);
                 window.window().set_minimized(true);
                 {
@@ -308,6 +370,11 @@ impl Ui {
                     state.playing = true;
                     state.recent.retain(|&index| index != server);
                     state.recent.push(server);
+                    state.store.data.session = Some(store::Session {
+                        ip_port: state.servers[server].key(),
+                        game_dir: game_dir.to_string_lossy().into_owned(),
+                        started,
+                    });
                     state.store.data.add_recent_nickname(nickname);
                 }
                 self.refresh_nicknames();
@@ -326,9 +393,25 @@ impl Ui {
     }
 
     /// Comes back as it was before playing.
-    fn game_closed(&self) {
-        self.state.borrow_mut().playing = false;
+    fn game_closed(&self, closed: Closed) {
+        let game_dir = {
+            let mut state = self.state.borrow_mut();
+            state.playing = false;
+            let data = &mut state.store.data;
+            match data.session.take() {
+                Some(session) => {
+                    let settings = data.server_settings_mut(&session.ip_port);
+                    settings.played_seconds += closed.lasted.as_secs();
+                    PathBuf::from(session.game_dir)
+                }
+                None => PathBuf::from(&data.game_dir),
+            }
+        };
+        self.save_later();
+        self.keep_chat(closed.lasted);
+        self.refresh_selection();
         self.bring_to_front();
+        self.explain_close(closed, game_dir);
     }
 
     /// Returns false when the game is not there.
@@ -343,18 +426,17 @@ impl Ui {
         }
         window.set_dialog_error(SharedString::new());
         self.profiles_changed();
-        let (problem, profile) = {
-            let data = &self.state.borrow().store.data;
-            let texts = window.global::<App>().get_texts();
-            (problem(&dir, &data.custom_exe, &texts), chosen_profile(data))
-        };
-        self.update_join(|join| {
-            join.profile = profile;
-            join.action = if problem.is_some() { JoinAction::Browse } else { JoinAction::None };
-            join.error = problem.unwrap_or_default();
-        });
+        // The folder was chosen for this server.
+        self.edit_server_settings(|settings| settings.game_dir = None);
+        self.refresh_join_profile();
         true
     }
+}
+
+/// From 1970.
+fn seconds(time: Option<SystemTime>) -> u64 {
+    let time = time.and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+    time.unwrap_or_default().as_secs()
 }
 
 /// Starts the game with the command line, without a window. Returns what to
@@ -379,7 +461,6 @@ pub fn launch_direct(direct: args::Direct, settings: &store::Data) -> Result<(),
             custom_exe: String::new(),
             data_dir: store::data_dir(),
             omp_client: direct.omp_client,
-            language,
             skip_loading: settings.skip_loading_screen,
         };
         game::launch(&launch, &|_| ()).map(drop).map_err(Failure::Launch)
@@ -389,7 +470,10 @@ pub fn launch_direct(direct: args::Direct, settings: &store::Data) -> Result<(),
 
 fn describe(failure: &Failure, texts: Texts) -> (SharedString, JoinAction) {
     let error = match failure {
-        Failure::Address => return (texts.error_address, JoinAction::None),
+        Failure::Address => {
+            warn!("The address of the server was not found");
+            return (texts.error_address, JoinAction::None);
+        }
         Failure::Launch(error) => error,
     };
     warn!("The game could not be started: {error}");

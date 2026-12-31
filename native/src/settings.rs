@@ -3,11 +3,14 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use log::warn;
+use log::{info, warn};
 use slint::{ComponentHandle, SharedString};
 
 use crate::texts::Language;
-use crate::{favorites, game, links, store, with_ui, App, Dialog, MainWindow, Notice, Texts, Ui};
+use crate::{
+    favorites, game, links, logger, samp_settings, store, user_files, with_ui, App, Dialog,
+    MainWindow, Notice, Texts, Ui,
+};
 
 const EXPORT_NAME: &str = "samp-servers.json";
 
@@ -107,6 +110,28 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
         }
     });
     let handler = ui.clone();
+    window.on_toggle_discord(move || {
+        // The game writes the same file.
+        if handler.blocked_by_game() {
+            return;
+        }
+        let shown = !user_files::shows_discord();
+        if let Err(error) = user_files::show_discord(shown) {
+            warn!("Could not change the Discord setting: {error}");
+            return handler.show_toast(Notice::Warning, |texts| texts.error_user_files);
+        }
+        if let Some(window) = handler.window.upgrade() {
+            window.set_discord(shown);
+        }
+        if shown {
+            handler.show_toast(Notice::Done, |texts| texts.done_discord_on);
+        } else {
+            handler.show_toast(Notice::Done, |texts| texts.done_discord_off);
+        }
+    });
+    let handler = ui.clone();
+    window.on_reset_data(move || handler.reset_data());
+    let handler = ui.clone();
     window.on_toggle_auto_update(move || {
         let is_automatic = {
             let data = &mut handler.state.borrow_mut().store.data;
@@ -158,6 +183,7 @@ impl Ui {
         let Some(window) = self.window.upgrade() else { return };
         self.show_settings(&window);
         window.set_dialog_error(SharedString::new());
+        window.set_settings_tab(0);
         window.set_dialog(Dialog::Settings);
     }
 
@@ -168,14 +194,51 @@ impl Ui {
         window.set_model_cache(game::model_cache().unwrap_or_default().into());
         window.set_links_enabled(links::are_enabled());
         window.set_skip_loading(data.skip_loading_screen);
+        window.set_discord(user_files::shows_discord());
+        window.set_samp_settings(samp_settings::load());
         window.set_auto_update(data.auto_update_launcher);
         window.set_auto_mods(data.auto_update_mods);
+    }
+
+    /// Forgets the user, and opens the launcher again.
+    fn reset_data(&self) {
+        if self.is_installing() {
+            return self.show_toast(Notice::Warning, |texts| texts.error_installing);
+        }
+        if self.blocked_by_game() {
+            return;
+        }
+        if links::are_enabled() {
+            if let Err(error) = links::disable() {
+                warn!("Could not change the links: {error}");
+            }
+        }
+        if let Err(error) = game::reset_model_cache() {
+            warn!("Could not reset the model cache folder: {error}");
+        }
+        {
+            let mut state = self.state.borrow_mut();
+            state.favorites.clear();
+            state.recent.clear();
+            state.passwords.clear();
+            state.store.reset();
+            logger::clear(&state.store.dir);
+        }
+        info!("The user deleted all the data of the launcher");
+        if !self.restart() {
+            // Nothing of what this one shows is true now.
+            let _ = slint::quit_event_loop();
+        }
     }
 
     /// An empty text removes the previous error.
     pub fn show_error(&self, error: impl FnOnce(Texts) -> SharedString) {
         if let Some(window) = self.window.upgrade() {
-            window.set_dialog_error(error(window.global::<App>().get_texts()));
+            let error = error(window.global::<App>().get_texts());
+            if !error.is_empty() {
+                info!("Told the user: {error}");
+            }
+            window.set_dialog_error(error);
         }
     }
 

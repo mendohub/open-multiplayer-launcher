@@ -24,6 +24,8 @@ export struct Selected {
     website: string,
     omp: bool,
     favorite: bool,
+    // Empty when it was never played.
+    played: string,
     // Empty when the server does not have a valid one.
     website-url: string,
     discord-url: string,
@@ -235,6 +237,7 @@ export struct Texts {
     rule: string,
     value: string,
     select-for-players: string,
+    players-hidden: string,
     select-for-info: string,
     copy: string,
     add-favorite: string,
@@ -339,11 +342,118 @@ export struct Texts {
     error-closed: string,
     error-installing: string,
     error-start: string,
+    tab-diagnosis: string,
+    diagnosis-hint: string,
+    diagnosis-running: string,
+    check-again: string,
+    copy-report: string,
+    open-log: string,
+    done-report: string,
+    check-game: string,
+    check-game-missing: string,
+    check-folder: string,
+    check-folder-fine: string,
+    check-mods-fine: string,
+    check-plugins: string,
+    check-client: string,
+    check-client-fine: string,
+    check-client-later: string,
+    check-internet: string,
+    check-internet-fine: string,
+    check-close: string,
+    check-close-none: string,
+    crash-title: string,
+    crash-none: string,
+    crash-leaving: string,
+    crash-early: string,
+    crash-unknown: string,
+    crash-mod: string,
+    crash-mod-hint: string,
+    crash-file: string,
+    crash-file-hint: string,
+    crash-system-hint: string,
+    crash-game: string,
+    crash-samp: string,
+    crash-place: string,
+    crash-code: string,
+    crash-lasted: string,
+    see-diagnosis: string,
+    discord: string,
+    discord-hint: string,
+    done-discord-on: string,
+    done-discord-off: string,
+    error-user-files: string,
+    tab-samp: string,
+    samp-settings-hint: string,
+    samp-fps: string,
+    samp-lines: string,
+    samp-font-size: string,
+    samp-timestamps: string,
+    samp-bold: string,
+    samp-head-moves: string,
+    samp-audio-messages: string,
+    samp-hud-scale: string,
+    samp-away-status: string,
+    samp-multicore: string,
+    profile-in-use: string,
+    played: string,
+    mod-disabled: string,
+    enable: string,
+    disable: string,
+    mod-disable-hint: string,
+    done-mod-enabled: string,
+    done-mod-disabled: string,
+    error-mod-needed-on: string,
+    clone: string,
+    clone-profile: string,
+    clone-hint: string,
+    clone-dir: string,
+    free-space: string,
+    copying: string,
+    copy-suffix: string,
+    done-profile-cloned: string,
+    done-clone-cancelled: string,
+    error-clone-place: string,
+    error-clone-space: string,
+    error-clone: string,
+    gallery: string,
+    screenshots: string,
+    chats: string,
+    no-screenshots: string,
+    no-chats: string,
+    no-chats-found: string,
+    search-chats: string,
+    chat-matches: string,
+    last-chat: string,
+    open-file: string,
+    save-chats: string,
+    done-save-chats-on: string,
+    done-save-chats-off: string,
+    open-folder: string,
+    gallery-short: string,
+    play-time: string,
+    close: string,
+    minimize: string,
+    maximize: string,
+    clear-search: string,
+    hide-side-lists: string,
+    show-side-lists: string,
+    mod-details: string,
+    recent-nicknames: string,
+    previous-page: string,
+    next-page: string,
+    reset: string,
+    reset-hint: string,
+    reset-button: string,
+    reset-what: string,
+    reset-keeps: string,
 }
 
 // Unlisted: it was installed, but it is not in the catalog anymore.
 // Other-samp: it has files for each SA-MP, and the game has changed its own.
-export enum ModState { absent, detected, included, installed, outdated, other-samp, damaged, unlisted }
+export enum ModState { absent, detected, included, installed, outdated, other-samp, damaged, unlisted, disabled }
+
+export enum ModAction { install, uninstall, disable }
 
 export struct ModRow {
     id: string,
@@ -396,6 +506,64 @@ export struct ModsStatus {
     needs-admin: bool,
 }
 
+export struct CloneStatus {
+    profile: string,
+    size: string,
+    free: string,
+    running: bool,
+    // Like the one of Join.
+    progress: float,
+    error: string,
+}
+
+export struct Shot {
+    name: string,
+    // Empty until it is loaded.
+    image: image,
+}
+
+export struct Chat {
+    title: string,
+    detail: string,
+}
+
+// The settings that SA-MP keeps in its own file.
+export struct SampSettings {
+    fps: int,
+    lines: int,
+    font-size: int,
+    timestamps: bool,
+    bold: bool,
+    head-moves: bool,
+    audio-messages: bool,
+    hud-scale: bool,
+    away-status: bool,
+    multicore: bool,
+}
+
+export enum CheckLevel { good, warning, bad }
+
+// Something that can make the game fail.
+export struct CheckRow {
+    level: CheckLevel,
+    name: string,
+    detail: string,
+}
+
+export struct Diagnosis {
+    running: bool,
+    checks: [CheckRow],
+}
+
+// Why the game closed.
+export struct Crash {
+    cause: string,
+    // Empty when they are not known.
+    file: string,
+    code: string,
+    lasted: string,
+}
+
 // A new version of the launcher. Without a name when there is none.
 export struct Update {
     version: string,
@@ -420,8 +588,13 @@ export struct Join {
     // Like the one of ServerRow.
     signal: int,
     omp: bool,
-    // Name of the one in use. Empty when there is nothing to choose from.
+    // Empty when it was never played.
+    played: string,
+    // Name of the one to play with. Empty when there is nothing to choose from.
     profile: string,
+    // The first one is the one in use, whichever it is.
+    profiles: [string],
+    chosen-profile: int,
     locked: bool,
     launching: bool,
     // Part of the download, from 0 to 1. Negative: nothing to download.
@@ -448,6 +621,11 @@ export global App {
     in property <length> press-x;
     in property <length> press-y;
     in property <int> presses;
+    // The name of the button under the mouse, and where it is. See `TipArea`.
+    in-out property <string> tip;
+    in-out property <length> tip-x;
+    in-out property <length> tip-top;
+    in-out property <length> tip-bottom;
     // How many times a press outside a field took its focus.
     in-out property <int> fields-left;
 }
@@ -597,8 +775,28 @@ export component ErrorBox inherits Rectangle {
     }
 }
 
+// Something to press. While the mouse is over it, the window tells its name:
+// for the buttons that only have an icon.
+export component TipArea inherits TouchArea {
+    in property <string> tip;
+    // Pressing it may take it away.
+    private property <bool> asks: self.has-hover && !self.pressed;
+
+    changed asks => {
+        if (self.asks) {
+            App.tip-x = self.absolute-position.x + self.width / 2;
+            App.tip-top = self.absolute-position.y;
+            App.tip-bottom = self.absolute-position.y + self.height;
+            App.tip = self.tip;
+        } else if (App.tip == self.tip) {
+            App.tip = "";
+        }
+    }
+}
+
 export component IconBox inherits Rectangle {
     in property <image> icon;
+    in property <string> tip;
     in property <length> icon-size;
     in property <brush> icon-color;
     in property <bool> clickable;
@@ -618,8 +816,9 @@ export component IconBox inherits Rectangle {
         opacity: touch.has-hover ? 0.8 : 1;
     }
 
-    touch := TouchArea {
+    touch := TipArea {
         enabled: root.clickable;
+        tip: root.tip;
         clicked => { root.clicked(); }
     }
 }
@@ -646,6 +845,7 @@ export component SignalBars inherits Rectangle {
 
 export component WindowButton inherits Rectangle {
     in property <image> icon;
+    in property <string> tip;
     callback clicked;
 
     width: 26px;
@@ -659,7 +859,10 @@ export component WindowButton inherits Rectangle {
         color: Theme.text;
     }
 
-    touch := TouchArea { clicked => { root.clicked(); } }
+    touch := TipArea {
+        tip: root.tip;
+        clicked => { root.clicked(); }
+    }
 }
 
 export component Tab inherits Rectangle {
@@ -823,6 +1026,8 @@ export component TextButton inherits Rectangle {
     in property <color> text-color: Theme.text;
     // Optional, before the text.
     in property <image> icon;
+    // When the text is only a symbol.
+    in property <string> tip;
     property <length> icon-space: root.icon.width > 0 ? 24px : 0px;
     callback clicked;
 
@@ -855,17 +1060,41 @@ export component TextButton inherits Rectangle {
         opacity: root.enabled ? 1 : 0.4;
     }
 
-    touch := TouchArea {
+    touch := TipArea {
         enabled: root.enabled;
+        tip: root.tip;
         clicked => { root.clicked(); }
     }
 }
 
 // Shows how much of the download is done.
+export component Switch inherits Rectangle {
+    in property <bool> checked;
+    callback clicked;
+
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : touch.has-hover ? Theme.placeholder : #5C596B;
+    background: root.checked ? Theme.accent : Theme.input;
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 4px : 4px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.checked ? Theme.text : Theme.placeholder;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
 export component InstallButton inherits Rectangle {
     in property <string> text;
     // While there is no download, or once it is done.
     in property <string> working: App.texts.installing;
+    in property <string> advancing: App.texts.downloading;
     in property <bool> enabled;
     in property <bool> running;
     // Like the one of Join.
@@ -883,7 +1112,7 @@ export component InstallButton inherits Rectangle {
         enabled: root.enabled && !root.running;
         text: !root.running ? root.text
             : root.progress < 0 || root.progress >= 1 ? root.working
-            : App.texts.downloading + " " + round(root.progress * 100) + " %";
+            : root.advancing + " " + round(root.progress * 100) + " %";
         clicked => { root.clicked(); }
     }
 
@@ -959,7 +1188,10 @@ export component NicknameField inherits Rectangle {
             fill: arrow-touch.has-hover ? Theme.text : Theme.placeholder;
         }
 
-        arrow-touch := TouchArea { clicked => { popup.show(); } }
+        arrow-touch := TipArea {
+            tip: App.texts.recent-nicknames;
+            clicked => { popup.show(); }
+        }
     }
 
     popup := PopupWindow {
@@ -1086,6 +1318,7 @@ export component Modal inherits Rectangle {
                 x: parent.width - self.width - 11px;
                 y: 13px;
                 icon: @image-url("icons/window_close.svg");
+                tip: App.texts.close;
                 clicked => { root.close(); }
             }
         }

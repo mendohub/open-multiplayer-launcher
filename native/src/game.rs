@@ -16,7 +16,6 @@ use crate::constants::*;
 use crate::errors::*;
 use crate::files::ClientFiles;
 use crate::inject::Patch;
-use crate::texts::Language;
 use crate::{inject, omp_client};
 
 /// Compatibility settings of Windows for the programs that are opened.
@@ -74,8 +73,6 @@ pub struct Launch {
     pub data_dir: PathBuf,
     /// Load the open.mp plugin too.
     pub omp_client: bool,
-    /// Of the texts that the plugin adds to the game.
-    pub language: Language,
     /// Start without the loading screen of the game.
     pub skip_loading: bool,
 }
@@ -89,7 +86,7 @@ pub fn has_samp(dir: &Path) -> bool {
 }
 
 /// The executable that is used to play with the game of that folder.
-fn executable(dir: &Path, custom_exe: &str) -> PathBuf {
+pub fn executable(dir: &Path, custom_exe: &str) -> PathBuf {
     dir.join(if custom_exe.is_empty() { GTA_SA_EXECUTABLE } else { custom_exe })
 }
 
@@ -177,9 +174,7 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     // The game works without this plugin, so its download never blocks it.
     let omp = match launch.omp_client.then(|| files.omp_client(progress)) {
         None => None,
-        Some(Ok(dll)) => {
-            Some(omp_client::prepare(&dll.to_string_lossy(), launch.language, launch.skip_loading))
-        }
+        Some(Ok(dll)) => Some(omp_client::prepare(&dll.to_string_lossy(), launch.skip_loading)),
         Some(Err(error)) => {
             warn!("Starting without {OMP_CLIENT_DLL}: {error}");
             None
@@ -208,7 +203,9 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
         );
     }
 
+    info!("Opening {} with {SAMP_DLL}", exe.display());
     let mut game = inject::start(&mut command, &samp)?;
+    info!("{SAMP_DLL} is loaded in the process {}", game.id());
     if launch.skip_loading {
         for patch in &NO_LOADING_SCREEN {
             if let Err(error) = inject::apply(&game, patch) {
@@ -218,6 +215,7 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     }
     if let Some(omp) = omp {
         inject::inject(&mut game, &omp)?;
+        info!("{OMP_CLIENT_DLL} is loaded");
     }
     info!("Game started");
     Ok(game)
@@ -269,7 +267,7 @@ pub fn samp_settings() -> (Option<PathBuf>, String) {
 
 fn default_model_cache() -> Option<PathBuf> {
     let documents = dirs_next::document_dir()?;
-    Some(documents.join("GTA San Andreas User Files").join("SAMP").join("cache"))
+    Some(documents.join(USER_FILES_DIR).join("SAMP").join("cache"))
 }
 
 /// Where SA-MP keeps the models that servers send.
@@ -292,6 +290,13 @@ pub fn set_model_cache(folder: &str) -> Result<String> {
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(SAMP_REGISTRY_KEY)?;
     key.set_value(MODEL_CACHE_VALUE, &folder)?;
     Ok(folder)
+}
+
+/// The game goes back to its own folder: see `ensure_model_cache`.
+pub fn reset_model_cache() -> std::io::Result<()> {
+    let key =
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(SAMP_REGISTRY_KEY, KEY_WRITE)?;
+    key.delete_value(MODEL_CACHE_VALUE)
 }
 
 /// SA-MP does not work well without this value.

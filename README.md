@@ -40,14 +40,14 @@ Gráfico, promedio y variación del servidor elegido, con sus jugadores y sus re
 <td width="33%" valign="top">
 <img src="./docs/images/icons/profiles.svg" width="28" alt=""><br>
 <b>Perfiles</b><br>
-Varias copias del juego, cada una con su versión de SA-MP y sus mods.
+Varias copias del juego, cada una con su versión de SA-MP y sus mods. Clónalas con un clic y elige con cuál entrar a cada servidor.
 </td>
 </tr>
 <tr>
 <td valign="top">
 <img src="./docs/images/icons/mods.svg" width="28" alt=""><br>
 <b>Catálogo de mods</b><br>
-Instala, repara, actualiza y desinstala con un clic.
+Instala, repara, actualiza, desactiva y desinstala con un clic.
 </td>
 <td valign="top">
 <img src="./docs/images/icons/features.svg" width="28" alt=""><br>
@@ -65,6 +65,10 @@ Avisa si hay versiones nuevas, pero no actualiza nada sin preguntar. Sin telemet
 Además:
 
 - **Mientras juegas** espera como un icono junto al reloj, sin usar la red, y vuelve cuando cierras el juego. Si el juego se queda colgado al cerrarse, lo termina.
+- **Si el juego se cierra por un error**, te dice qué archivo falló y de qué mod es. En Ajustes > Diagnóstico revisa lo que suele causar problemas y prepara un informe para pedir ayuda.
+- **Ajustes de SA-MP** sin escribir comandos: límite de FPS, líneas y tamaño del chat, hora de los mensajes y más.
+- **Capturas y chats** a mano, con un buscador para todos los chats. Si quieres, guarda el de cada partida.
+- **Tiempo jugado** en cada servidor. Solo se guarda en tu PC.
 - **Enlaces** `samp://` y `omp://`, si los activas en Ajustes > Avanzado.
 - **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.
 - **Tres idiomas:** español, inglés y portugués.
@@ -119,7 +123,7 @@ Los dos están en [**Releases**](https://github.com/mendohub/open-multiplayer-la
 3. En **Perfiles**, elige la carpeta de tu GTA San Andreas. Si no tiene SA-MP, usa **Instalar SA-MP**.
 4. Elige un servidor y conéctate.
 
-Para moverlo, ciérralo y mueve la carpeta entera. Para quitarlo, desactiva los enlaces en Ajustes > Avanzado, si los activaste, y borra la carpeta.
+Para moverlo, ciérralo y mueve la carpeta entera. Para quitarlo, desactiva los enlaces en Ajustes > Avanzado, si los activaste, y borra la carpeta. Para empezar de cero sin quitarlo, usa «Borrar todos los datos» en el mismo lugar: tus juegos no se tocan.
 
 ### Instalador
 
@@ -237,7 +241,7 @@ Con otro antivirus los pasos cambian, pero la idea es la misma: comprobar el SHA
 
 ### Perfiles
 
-Ten una copia del juego para cada cosa y cambia de una a otra con un botón. Para ordenarlas, mantén presionada una y arrástrala; los servidores favoritos se ordenan igual. El launcher también revisa si a Windows le falta algo que necesiten el juego, SA-MP o los mods (DirectX 9, Visual C++ o el controlador gráfico), e instala DirectX y Visual C++.
+Ten una copia del juego para cada cosa y cambia de una a otra con un botón. Para probar algo sin riesgo, clona una con todos sus mods. Al conectarte puedes elegir con qué perfil entrar, y el launcher lo recuerda para ese servidor. Para ordenarlas, mantén presionada una y arrástrala; los servidores favoritos se ordenan igual. El launcher también revisa si a Windows le falta algo que necesiten el juego, SA-MP o los mods (DirectX 9, Visual C++ o el controlador gráfico), e instala DirectX y Visual C++.
 
 <div align="center">
 <img src="./docs/images/es/profiles.png" alt="Pestaña Perfiles, con tres copias del juego" width="850">
@@ -245,7 +249,7 @@ Ten una copia del juego para cada cosa y cambia de una a otra con un botón. Par
 
 ### Mods
 
-Cada mod muestra su portada, su información y las versiones de SA-MP compatibles, y todos están ordenados por categorías. Si necesita otro y no lo tienes, se instalan los dos; si ya lo tienes, en cualquier versión, se queda como está. Al desinstalarlo, vuelven los archivos del juego que había reemplazado. Antes del primero, el launcher avisa de los riesgos y pide aceptarlos: los mods se usan bajo tu propia responsabilidad.
+Cada mod muestra su portada, su información y las versiones de SA-MP compatibles, y todos están ordenados por categorías. Si necesita otro y no lo tienes, se instalan los dos; si ya lo tienes, en cualquier versión, se queda como está. Al desinstalarlo, vuelven los archivos del juego que había reemplazado. También puedes desactivarlo un tiempo: sus archivos se guardan aparte y vuelven como estaban. Antes del primero, el launcher avisa de los riesgos y pide aceptarlos: los mods se usan bajo tu propia responsabilidad.
 
 <div align="center">
 <img src="./docs/images/es/mods.png" alt="Pestaña Mods, con el catálogo" width="850">
@@ -254,7 +258,7 @@ Cada mod muestra su portada, su información y las versiones de SA-MP compatible
 
 ### A tu manera
 
-Salta la pantalla de carga del juego, o deja que el launcher y los mods se actualicen solos. Las tres opciones vienen apagadas.
+Salta la pantalla de carga del juego, muestra en Discord en qué servidor juegas, o deja que el launcher y los mods se actualicen solos. Tú eliges qué encender.
 
 <div align="center">
 <img src="./docs/images/es/settings.png" alt="Ajustes, sección Funciones" width="850">
@@ -271,10 +275,11 @@ Todo queda al lado del ejecutable:
 | Archivo | Contenido |
 |---|---|
 | `omp-launcher.json` | Ajustes, favoritos y recientes, incluidas las contraseñas de servidores guardadas |
-| `omp-launcher.log` | Registro de la última ejecución |
+| `omp-launcher.log` | Registro de lo que hace el launcher, para encontrar la causa de un fallo. No incluye contraseñas, tu nombre de jugador ni tu usuario de Windows. Al llegar a 512 KB pasa a `omp-launcher.old.log`, así que entre los dos nunca superan 1 MB |
 | `omp-launcher-files/` | `omp-client.dll`, el catálogo de mods y los archivos de SA-MP que se hayan descargado |
+| `omp-launcher-chats/` | El chat de cada partida, solo si lo activas |
 
-En la carpeta de un juego guarda `omp-launcher-mods.json`, con los mods que instaló ahí, y `omp-launcher-backup/`, con los archivos que reemplazaron.
+En la carpeta de un juego guarda `omp-launcher-mods.json`, con los mods que instaló ahí, `omp-launcher-backup/`, con los archivos que reemplazaron, y `omp-launcher-disabled/`, con los de los mods desactivados. Si cambias los ajustes de SA-MP o de Discord, los escribe donde los lee el juego: `sa-mp.cfg` y `omp.cfg`, en `Documentos\GTA San Andreas User Files`.
 
 Si no se puede escribir en la carpeta del launcher, por ejemplo dentro de `Archivos de programa`, usa `%LOCALAPPDATA%\mp.open.launcher`. En el registro solo escribe la carpeta de caché de modelos que necesita SA-MP y, si los activas, los enlaces.
 
@@ -288,7 +293,7 @@ No hay telemetría. Solo usa la red para esto:
 
 | Para qué | De dónde |
 |---|---|
-| Lista de servidores | `api.open.mp` y [SAMonitor](https://sam.markski.ar). Si una falla, usa la otra |
+| Lista de servidores | `api.open.mp` y [SAMonitor](https://sam.markski.ar). Si una falla, usa la otra. Un servidor que aparece con varias direcciones se muestra una sola vez |
 | `omp-client.dll` y SA-MP | `assets.open.mp`. Se comprueba su MD5 |
 | DirectX y Visual C++ | `download.microsoft.com` y `download.visualstudio.microsoft.com`. Se comprueba su MD5 y Windows pide permiso |
 | Versiones nuevas y mods | Los releases de este proyecto en GitHub y, para ModernCore, los de su autor. Nunca los de open.mp. Se comprueba su SHA-256 |
@@ -304,7 +309,7 @@ Busca una versión nueva del launcher al abrirse, y de los mods al entrar en su 
 
 Solo cuando tú instalas SA-MP o un mod. La opción de saltar la pantalla de carga actúa en la memoria mientras el juego arranca, sin cambiar ningún archivo.
 
-El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de cargarla: no tiene el launcher dentro del juego (F9), sus opciones están en el menú de pausa, y se corrige su pantalla de carga, que podía quedar en negro. Los detalles están en `native/src/omp_client.rs`.
+El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de cargarla: no tiene el launcher dentro del juego (F9) ni agrega sus opciones al menú de pausa, porque están en Ajustes > Funciones, y se corrige su pantalla de carga, que podía quedar en negro. Los detalles están en `native/src/omp_client.rs`.
 
 </details>
 

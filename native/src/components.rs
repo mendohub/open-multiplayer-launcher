@@ -202,10 +202,25 @@ static COMPONENTS: [Component; 13] = [
     },
 ];
 
+pub fn is_64_bit() -> bool {
+    // Windows only sets it for a 32-bit program in a 64-bit system.
+    std::env::var("PROCESSOR_ARCHITEW6432").is_ok_and(|name| name == "AMD64")
+}
+
+/// What is missing, and whether SA-MP needs it.
+pub fn missing() -> Vec<(String, bool)> {
+    let missing = available().filter(|component| !component.is_installed());
+    missing.map(|component| (component.full_name(), component.is_essential)).collect()
+}
+
+pub fn graphics_card() -> Option<String> {
+    let Graphics { card, has_driver } = graphics()?;
+    Some(if has_driver { card } else { format!("{card} (without a driver)") })
+}
+
 /// The ones that this Windows can use: a 32-bit one has nothing of 64 bits.
 fn available() -> impl Iterator<Item = &'static Component> {
-    // Windows only sets it for a 32-bit program in a 64-bit system.
-    let is_64_bit = std::env::var("PROCESSOR_ARCHITEW6432").is_ok_and(|name| name == "AMD64");
+    let is_64_bit = is_64_bit();
     COMPONENTS.iter().filter(move |component| component.architecture != X64 || is_64_bit)
 }
 

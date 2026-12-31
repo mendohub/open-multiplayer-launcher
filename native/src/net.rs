@@ -196,6 +196,54 @@ fn merge(mut servers: Vec<Server>, others: Vec<Server>) -> Vec<Server> {
     servers
 }
 
+/// Some servers are in the lists with several addresses, which lead to the same
+/// place. Keeps only one of them, better if the user already knows it.
+pub fn without_repeated(
+    mut servers: Vec<Server>,
+    is_known: impl Fn(&Server) -> bool,
+) -> Vec<Server> {
+    let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    // The same one is kept each time, whatever the order of the list.
+    let mut order: Vec<usize> = (0..servers.len()).collect();
+    order.sort_by_cached_key(|&index| {
+        let server = &servers[index];
+        (!is_known(server), !server.partner, server.addr)
+    });
+    let mut kept: HashMap<_, Vec<usize>> = HashMap::new();
+    let mut repeated = HashSet::new();
+    for index in order {
+        let server = &servers[index];
+        let similar = kept.entry((plain(&server.hostname), plain(&server.mode))).or_default();
+        match similar.iter().find(|&&other| is_same(&servers[other], server)) {
+            Some(&other) => {
+                // Only one of the lists may know this.
+                let (partner, omp) = (server.partner, server.omp);
+                servers[other].partner |= partner;
+                servers[other].omp |= omp;
+                repeated.insert(index);
+            }
+            None => similar.push(index),
+        }
+    }
+    let mut index = 0..;
+    servers.retain(|_| index.next().is_some_and(|index| !repeated.contains(&index)));
+    servers
+}
+
+/// For two with the same name and mode. The hosting companies give the same
+/// ones to many servers, so that is not enough.
+fn is_same(one: &Server, other: &Server) -> bool {
+    let (Some(first), Some(second)) = (one.addr, other.addr) else { return false };
+    let (fewer, more) = (one.players.min(other.players), one.players.max(other.players));
+    // Each address was asked at another moment.
+    if more - fewer > (more / 5).max(10) {
+        return false;
+    }
+    let is_near =
+        first.port() == second.port() && first.ip().octets()[..3] == second.ip().octets()[..3];
+    is_near || (fewer > 0 && one.max_players == other.max_players)
+}
+
 fn fetch_monitored() -> Result<Vec<Server>, ureq::Error> {
     let list: Vec<MonitorServer> = agent(Some(MONITOR_TIMEOUT))
         .get(MONITOR_URL)
@@ -625,6 +673,55 @@ mod tests {
         let names: Vec<_> = servers.iter().map(|server| server.hostname.as_str()).collect();
         assert_eq!(names, ["Listed", "New"]);
         assert_eq!((servers[1].players, servers[1].max_players), (0, u16::MAX));
+    }
+
+    #[test]
+    fn shows_each_server_once() {
+        let server = |addr: &str, name: &str, players: u16, max: u16| Server {
+            max_players: max,
+            players,
+            hostname: name.to_string(),
+            ..MonitorServer {
+                ip_addr: addr.to_string(),
+                name: Some("-".to_string()),
+                game_mode: Some("Roleplay".to_string()),
+                language: None,
+                requires_password: false,
+                players_online: 0,
+                max_players: 0,
+                is_open_mp: addr.starts_with('7'),
+            }
+            .into_server()
+            .unwrap()
+        };
+        let list = || {
+            vec![
+                server("7.1.1.1:7777", "FZ  Roleplay", 890, 899),
+                server("1.1.1.1:7777", "FZ Roleplay", 897, 899),
+                // The same name, but clearly another place.
+                server("2.1.1.1:7777", "FZ Roleplay", 12, 899),
+                server("3.1.1.1:7777", "FZ Roleplay", 897, 500),
+                // Empty, with the name of their hosting.
+                server("4.1.1.1:7777", "Test", 0, 50),
+                server("5.1.1.1:7777", "Test", 0, 50),
+                server("5.1.1.1:7778", "Test", 0, 50),
+                // Empty, and side by side.
+                server("5.1.1.9:7777", "TEST", 0, 60),
+            ]
+        };
+        let shown = |servers: Vec<Server>| {
+            servers.iter().map(|server| server.key()).collect::<Vec<_>>().join(" ")
+        };
+        let others = "2.1.1.1:7777 3.1.1.1:7777 4.1.1.1:7777 5.1.1.1:7777 5.1.1.1:7778";
+        let servers = without_repeated(list(), |_| false);
+        assert!(servers[0].omp);
+        assert_eq!(shown(servers), format!("1.1.1.1:7777 {others}"));
+        // The one that the user knows, also in another order.
+        let known = |server: &Server| server.key() == "7.1.1.1:7777";
+        assert_eq!(shown(without_repeated(list(), known)), format!("7.1.1.1:7777 {others}"));
+        let mut reversed = list();
+        reversed.reverse();
+        assert_eq!(without_repeated(reversed, |_| false).last().unwrap().key(), "1.1.1.1:7777");
     }
 
     #[test]

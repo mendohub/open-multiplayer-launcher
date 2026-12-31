@@ -3,20 +3,25 @@
 
 mod args;
 mod catalog;
+mod clone;
 mod components;
 mod connection;
 mod constants;
 mod corners;
+mod crash;
+mod diagnosis;
 mod errors;
 mod favorites;
 mod files;
 mod filter;
+mod gallery;
 mod game;
 mod github;
 mod icons;
 mod inject;
 mod join;
 mod links;
+mod logger;
 mod mods;
 mod net;
 mod omp_client;
@@ -24,6 +29,7 @@ mod packages;
 mod profiles;
 mod running;
 mod samp;
+mod samp_settings;
 mod screen;
 mod settings;
 mod store;
@@ -31,6 +37,7 @@ mod text;
 mod texts;
 mod tray;
 mod updates;
+mod user_files;
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -68,6 +75,15 @@ const TAB_FAVORITES: i32 = 2;
 const TAB_RECENT: i32 = 3;
 const TAB_PROFILES: i32 = 4;
 const TAB_MODS: i32 = 5;
+/// Names for the log.
+const TAB_NAMES: [&str; 6] = ["all", "partners", "favorites", "recent", "profiles", "mods"];
+
+/// A server that answered these pings, but not who is playing, does not tell
+/// it. The players are asked with the first ping, and again with the third.
+const ANSWERS_BEFORE_HIDDEN: usize = 5;
+
+/// Tab of the settings, in dialogs.slint.
+const SETTINGS_DIAGNOSIS: i32 = 4;
 
 /// Several changes in a row, like typing a nickname, are saved together.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -96,6 +112,8 @@ struct State {
     joining: Option<Joining>,
     /// The game is open. See `watch_open_game`.
     playing: bool,
+    /// How the last game ended, since the launcher was opened.
+    last_close: Option<diagnosis::LastClose>,
     store: Store,
     query: String,
     /// Where the address in the query leads to.
@@ -111,6 +129,9 @@ struct State {
     /// `None` while a new one is being created.
     editing_profile: Option<usize>,
     installing_in: Option<PathBuf>,
+    /// The game to make a copy of.
+    cloning: Option<PathBuf>,
+    gallery: gallery::Gallery,
     mods: mods::Mods,
     /// The file of a version of the launcher that is newer than this one.
     new_version: Option<github::Asset>,
@@ -195,6 +216,16 @@ impl State {
         self.store.save();
     }
 
+    /// The addresses that the user saved or played in.
+    fn known_servers(&self) -> HashSet<String> {
+        let saved = self.favorites.iter().chain(&self.recent);
+        let settings = self.store.data.per_server_settings.iter();
+        saved
+            .map(|&index| self.servers[index].key())
+            .chain(settings.map(|settings| settings.ip_port.clone()))
+            .collect()
+    }
+
     fn selected_addr(&self) -> Option<SocketAddrV4> {
         self.selected.and_then(|index| self.servers[index].addr)
     }
@@ -264,6 +295,7 @@ struct Ui {
     search_timer: slint::Timer,
     toast_timer: slint::Timer,
     covers_timer: slint::Timer,
+    chats_timer: slint::Timer,
     /// The name of the executable changed, and the user was not told yet.
     custom_exe_edited: Cell<bool>,
 }
@@ -416,6 +448,7 @@ impl Ui {
             website,
             omp: server.omp,
             favorite: state.favorites.contains(&index),
+            played: state.store.data.played(&server.key()),
         });
     }
 
@@ -428,6 +461,9 @@ impl Ui {
             |value: Option<u32>| value.map_or("-".into(), |value| slint::format!("{value} ms"));
         let shape = state.history.shape(state.chart_size.0, state.chart_size.1);
         let half = state.history.half_scale();
+        window.set_players_hidden(
+            server.players > 0 && state.history.answered() >= ANSWERS_BEFORE_HIDDEN,
+        );
         window.set_connection(Connection {
             signal: signal(server),
             ping: server.ping.map_or("-".into(), |ping| slint::format!("{ping}")),
@@ -537,6 +573,7 @@ impl Ui {
     fn show_toast(&self, kind: Notice, text: impl FnOnce(Texts) -> SharedString) {
         let Some(window) = self.window.upgrade() else { return };
         let text = text(window.global::<App>().get_texts());
+        log::info!("Told the user: {text}");
         // The long ones need more time to be read.
         let time = TOAST_TIME.max(TOAST_LETTER_TIME * text.chars().count() as u32);
         window.set_toast_kind(kind);
@@ -843,7 +880,6 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
 
-    // Not before: it empties the log of a launcher that is already open.
     prepare_files();
     let store = Store::load();
     if store.data.open_links {
@@ -851,6 +887,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     let window = MainWindow::new()?;
     window.global::<App>().set_version(env!("CARGO_PKG_VERSION").into());
+    describe_start(&store.data);
 
     window.set_nickname(store.data.nickname.as_str().into());
     window.set_side_lists(!store.data.hide_side_lists);
@@ -867,6 +904,7 @@ fn main() -> Result<(), slint::PlatformError> {
         selected: None,
         joining: None,
         playing: false,
+        last_close: None,
         store,
         query: String::new(),
         query_addr: None,
@@ -879,6 +917,8 @@ fn main() -> Result<(), slint::PlatformError> {
         game_details: HashMap::new(),
         editing_profile: None,
         installing_in: None,
+        cloning: None,
+        gallery: Default::default(),
         mods: Default::default(),
         new_version: None,
     };
@@ -899,6 +939,7 @@ fn main() -> Result<(), slint::PlatformError> {
         search_timer: slint::Timer::default(),
         toast_timer: slint::Timer::default(),
         covers_timer: slint::Timer::default(),
+        chats_timer: slint::Timer::default(),
         custom_exe_edited: Cell::new(false),
     });
     window.set_servers(ui.servers.clone().into());
@@ -917,6 +958,10 @@ fn main() -> Result<(), slint::PlatformError> {
     components::connect(&window, &ui);
     mods::connect(&window, &ui);
     updates::connect(&window, &ui);
+    diagnosis::connect(&window, &ui);
+    samp_settings::connect(&window, &ui);
+    clone::connect(&window, &ui);
+    gallery::connect(&window, &ui);
     ui.adopt_game_dir();
     ui.apply_language();
     ui.refresh_nicknames();
@@ -938,6 +983,7 @@ fn main() -> Result<(), slint::PlatformError> {
     std::thread::spawn(|| links::listen(|link| with_ui(move |ui| ui.open_link(&link))));
     let result = window.run();
     ui.state.borrow_mut().save();
+    log::info!("Launcher closed");
     result
 }
 
@@ -948,15 +994,35 @@ fn remove_traces() {
     // Any of them may not exist.
     let _ = links::disable();
     let _ = files::ClientFiles::new(&dir).remove();
-    let _ = std::fs::remove_file(dir.join("omp-launcher.log"));
+    logger::remove(&dir);
     updates::remove_old();
 }
 
-/// The files next to the executable: the ones to keep, and a new log.
+/// The files next to the executable: the ones to keep, and the log.
 fn prepare_files() {
-    store::adopt_previous_names(&store::data_dir());
-    let log_file = store::data_dir().join("omp-launcher.log");
-    let _ = simple_logging::log_to_file(log_file, log::LevelFilter::Info);
+    let dir = store::data_dir();
+    store::adopt_previous_names(&dir);
+    logger::start(&dir);
+    log::info!("---------- Launcher {} opened in {}", env!("CARGO_PKG_VERSION"), dir.display());
+}
+
+/// What may be needed to understand the rest of the log.
+fn describe_start(data: &store::Data) {
+    log::info!(
+        "{} favorites, {} profiles, language {:?}, in use: {}, executable {:?}",
+        data.favorites.len(),
+        data.profiles.len(),
+        Language::from_code(&data.language),
+        data.game_dir,
+        data.custom_exe
+    );
+    log::info!(
+        "Skip the loading screen: {}, update by itself: the launcher {}, the mods {}",
+        data.skip_loading_screen,
+        data.auto_update_launcher,
+        data.auto_update_mods
+    );
+    std::thread::spawn(|| log::info!("{}", diagnosis::system()));
 }
 
 /// Downloads the public list and shows it.
@@ -975,7 +1041,13 @@ fn load_list() {
             };
             {
                 let mut state = ui.state.borrow_mut();
+                let total = servers.len();
+                let known = state.known_servers();
+                let servers =
+                    net::without_repeated(servers, |server| known.contains(&server.key()));
                 state.listed = unique(servers.into_iter().map(|s| state.add(s)).collect());
+                let count = state.listed.len();
+                log::info!("The list has {count} servers, and {} repeated ones", total - count);
             }
             window.set_load_state(1);
             ui.refresh_totals();
@@ -1073,6 +1145,7 @@ fn connect_list(window: &MainWindow, ui: &Rc<Ui>) {
     let handler = ui.clone();
     window.on_tab_changed(move |tab| {
         let previous = std::mem::replace(&mut handler.state.borrow_mut().tab, tab);
+        log::info!("Tab: {}", TAB_NAMES.get(tab as usize).unwrap_or(&"?"));
         if previous == TAB_MODS && tab != TAB_MODS {
             handler.leave_mods();
         }

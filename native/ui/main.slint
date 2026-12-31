@@ -1,16 +1,17 @@
 import { ListView } from "std-widgets.slint";
 import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
-import { App, Choice, Column, ComponentRow, Components, Connection, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModCategory, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, Selected, ServerRow, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
-import { AddWindow, FilterWindow, JoinWindow, LinkWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
+import { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModAction, ModCategory, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { AddWindow, CrashWindow, FilterWindow, JoinWindow, LinkWindow, ResetWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
+import { GalleryWindow } from "gallery.slint";
 import { ModActionWindow, ModsNoticeWindow, ModsView, ModWindow } from "mods.slint";
-import { ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
+import { CloneWindow, ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
-export { App, Choice, Column, ComponentRow, Components, Connection, Entry, Install, Join, JoinAction, ModCategory, ModRow, ModsStatus, ModState, ProfileRow, Selected, ServerRow, Texts, Update }
+export { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Install, Join, JoinAction, ModAction, ModCategory, ModRow, ModsStatus, ModState, ProfileRow, SampSettings, Selected, ServerRow, Shot, Texts, Update }
 
 export enum Notice { done, removed, warning }
 
-export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, mod-action, mods-notice, update }
+export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, mod-action, mods-notice, update, crash, clone, gallery, reset }
 
 component SortHeader inherits Rectangle {
     in property <image> icon;
@@ -505,7 +506,21 @@ export component MainWindow inherits Window {
     in property <int> selected-index: -1;
     in property <bool> has-selection;
     in property <Selected> selected;
+    private property <bool> tip-ready;
+    private property <string> tip: App.tip;
+    changed tip => {
+        if (self.tip == "") {
+            root.tip-ready = false;
+        }
+    }
+    // What was under the mouse may not be there anymore.
+    changed dialog => { App.tip = ""; }
+    changed join-open => { App.tip = ""; }
+    changed tab => { App.tip = ""; }
+
     in property <[Entry]> players;
+    // The selected server has players, but does not say who they are.
+    in property <bool> players-hidden;
     in property <[Entry]> rules;
     in property <Connection> connection;
     // 0: loading, 1: loaded, 2: failed
@@ -542,14 +557,32 @@ export component MainWindow inherits Window {
     in-out property <ModRow> shown-mod;
     // The one to install or uninstall.
     in-out property <ModRow> asked-mod;
-    in-out property <bool> asked-uninstall;
+    in-out property <ModAction> asked-action;
     // It is shown before installing the first one.
     in-out property <bool> mods-notice-asks;
     in-out property <Update> update;
+    in-out property <Diagnosis> diagnosis;
+    in-out property <Crash> crash;
+    in-out property <int> settings-tab;
+    in-out property <CloneStatus> clone-status;
+    in-out property <string> clone-name;
+    in-out property <string> clone-dir;
+    in-out property <bool> gallery-loading;
+    in-out property <[Shot]> shots;
+    in-out property <int> shot-count;
+    in-out property <int> shot-page;
+    in-out property <int> shot-pages;
+    in-out property <[Chat]> chats;
+    in-out property <int> chosen-chat;
+    in-out property <[string]> chat-lines;
+    in-out property <string> chat-query;
+    in-out property <bool> save-chats;
+    in-out property <SampSettings> samp-settings;
     in-out property <string> custom-exe;
     in-out property <string> model-cache;
     in property <bool> links-enabled;
     in property <bool> skip-loading;
+    in property <bool> discord;
     in property <bool> auto-update;
     in property <bool> auto-mods;
     in property <int> language;
@@ -602,7 +635,8 @@ export component MainWindow inherits Window {
     callback install-component(string);
     callback install-components;
     callback find-driver;
-    callback ask-mod(ModRow, bool);
+    callback ask-mod(ModRow, ModAction);
+    callback disable-mod(string);
     callback install-mod(string);
     callback accept-mods-notice;
     callback uninstall-mod(string);
@@ -620,10 +654,32 @@ export component MainWindow inherits Window {
     callback browse-model-cache;
     callback export-favorites;
     callback import-favorites;
+    callback reset-data;
     callback toggle-links;
     callback toggle-skip-loading;
+    callback toggle-discord;
     callback toggle-auto-update;
     callback toggle-auto-mods;
+    callback run-diagnosis;
+    callback open-diagnosis;
+    callback copy-report;
+    callback open-log;
+    callback samp-settings-changed;
+    callback ask-clone(int);
+    callback browse-clone;
+    callback start-clone;
+    callback cancel-clone;
+    callback open-gallery;
+    callback close-gallery;
+    callback shots-resized(length, length);
+    callback turn-shots(int);
+    callback open-shot(int);
+    callback open-samp-folder(bool);
+    callback search-chats(string);
+    callback choose-chat(int);
+    callback open-chat(int);
+    callback toggle-save-chats;
+    callback choose-join-profile(int);
     callback visible-changed(int, int);
     callback chart-resized(length, length);
 
@@ -849,6 +905,40 @@ export component MainWindow inherits Window {
                     border-radius: Theme.radius;
                     border-width: 1px;
                     border-color: Theme.border;
+                    background: gallery-touch.has-hover ? Theme.row : Theme.item;
+
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 9px;
+                        spacing: 7px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                source: @image-url("icons/gallery.svg");
+                                size: 16px;
+                                color: gallery-touch.has-hover ? Theme.text : Theme.placeholder;
+                            }
+                        }
+
+                        Label {
+                            text: App.texts.gallery-short;
+                            color: gallery-touch.has-hover ? Theme.text : Theme.placeholder;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                    }
+
+                    gallery-touch := TouchArea { clicked => { root.open-gallery(); } }
+                }
+
+                Rectangle { width: 8px; }
+
+                Rectangle {
+                    height: 26px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
                     background: settings-touch.has-hover ? Theme.row : Theme.item;
 
                     HorizontalLayout {
@@ -880,16 +970,19 @@ export component MainWindow inherits Window {
 
                 WindowButton {
                     icon: @image-url("icons/window_minimize.svg");
+                    tip: App.texts.minimize;
                     clicked => { root.minimize(); }
                 }
 
                 WindowButton {
                     icon: @image-url("icons/window_maximize.svg");
+                    tip: App.texts.maximize;
                     clicked => { root.toggle-maximize(); }
                 }
 
                 WindowButton {
                     icon: @image-url("icons/window_close.svg");
+                    tip: App.texts.close;
                     clicked => { root.close-window(); }
                 }
             }
@@ -959,6 +1052,7 @@ export component MainWindow inherits Window {
                 width: 30px;
                 height: 30px;
                 icon: @image-url("icons/filter.svg");
+                tip: App.texts.filters;
                 icon-size: 16px;
                 icon-color: Theme.icon;
                 clickable: true;
@@ -996,6 +1090,7 @@ export component MainWindow inherits Window {
                 if search-field.text != "": WindowButton {
                     x: parent.width - self.width - 2px;
                     icon: @image-url("icons/window_close.svg");
+                    tip: App.texts.clear-search;
                     clicked => {
                         search-field.text = "";
                         root.search("");
@@ -1011,6 +1106,7 @@ export component MainWindow inherits Window {
                 icon: @image-url("icons/play.svg");
                 icon-size: 19px;
                 icon-color: #ffffffdd;
+                tip: App.texts.play;
                 clickable: true;
                 clicked => { root.open-join(); }
             }
@@ -1023,6 +1119,7 @@ export component MainWindow inherits Window {
                 icon: root.selected.favorite ? @image-url("icons/fav_remove.svg") : @image-url("icons/fav_add.svg");
                 icon-size: 16px;
                 icon-color: #ffffffdd;
+                tip: root.selected.favorite ? App.texts.remove-favorite : App.texts.add-favorite;
                 clickable: true;
                 clicked => { root.toggle-favorite(); }
             }
@@ -1034,6 +1131,7 @@ export component MainWindow inherits Window {
                 icon: @image-url("icons/clean.svg");
                 icon-size: 16px;
                 icon-color: Theme.text;
+                tip: App.texts.clear-recent;
                 clickable: true;
                 clicked => { root.clear-recent(); }
             }
@@ -1046,6 +1144,7 @@ export component MainWindow inherits Window {
                 icon: @image-url("icons/add.svg");
                 icon-size: 16px;
                 icon-color: #ffffffdd;
+                tip: App.texts.add-server;
                 clickable: true;
                 clicked => { root.open-add(); }
             }
@@ -1056,6 +1155,7 @@ export component MainWindow inherits Window {
                 icon: root.side-lists ? @image-url("icons/close_side_lists.svg") : @image-url("icons/open_side_lists.svg");
                 icon-size: 18px;
                 icon-color: Theme.icon;
+                tip: root.side-lists ? App.texts.hide-side-lists : App.texts.show-side-lists;
                 clickable: true;
                 clicked => {
                     root.side-lists = !root.side-lists;
@@ -1322,7 +1422,7 @@ export component MainWindow inherits Window {
                     right: App.texts.score;
                     vertical-stretch: 3;
                     entries: root.players;
-                    hint: root.has-selection ? "" : App.texts.select-for-players;
+                    hint: !root.has-selection ? App.texts.select-for-players : root.players-hidden && root.players.length == 0 ? App.texts.players-hidden : "";
                     row-height: 26px;
                     badge-height: 18px;
                 }
@@ -1435,6 +1535,26 @@ export component MainWindow inherits Window {
                             icon: @image-url("icons/nickname.svg");
                             icon-size: 14px;
                             text: root.selected.players;
+
+                            if root.selected.played != "": HorizontalLayout {
+                                padding-left: 8px;
+                                spacing: 6px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icon {
+                                        source: @image-url("icons/recently.svg");
+                                        size: 12px;
+                                        color: Theme.placeholder;
+                                    }
+                                }
+                                Label {
+                                    text: App.texts.played + " " + root.selected.played;
+                                    color: Theme.placeholder;
+                                    font-size: 13px;
+                                }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
                         }
                     }
 
@@ -1489,6 +1609,7 @@ export component MainWindow inherits Window {
                                 icon: @image-url("icons/discord.svg");
                                 icon-size: 16px;
                                 icon-color: white;
+                                tip: "Discord";
                                 clickable: true;
                                 clicked => { Platform.open-url(root.selected.discord-url); }
                             }
@@ -1520,6 +1641,7 @@ export component MainWindow inherits Window {
         reorder(from, to) => { root.move-profile(from, to); }
         install(index) => { root.open-install(index); }
         edit(index) => { root.edit-profile(index); }
+        clone(index) => { root.ask-clone(index); }
         open-components => { root.open-components(); }
     }
 
@@ -1531,7 +1653,7 @@ export component MainWindow inherits Window {
         mods: root.mods;
         categories: root.mod-categories;
         status: root.mods-status;
-        ask(mod, uninstalls) => { root.ask-mod(mod, uninstalls); }
+        ask(mod, action) => { root.ask-mod(mod, action); }
         show(mod) => { root.show-mod(mod); }
         retry => { root.retry-mods(); }
         choose-category(id) => { root.choose-mod-category(id); }
@@ -1554,6 +1676,7 @@ export component MainWindow inherits Window {
         password <=> root.join-password;
         close => { root.join-open = false; }
         connect => { root.join-connect(); }
+        choose-profile(index) => { root.choose-join-profile(index); }
         browse => { root.join-browse(); }
         run-as-admin => { root.join-run-as-admin(); }
         nickname-edited(text) => { root.join-nickname-edited(text); }
@@ -1612,6 +1735,46 @@ export component MainWindow inherits Window {
         remove => { root.remove-profile(); }
     }
 
+    if root.dialog == Dialog.clone: CloneWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        status: root.clone-status;
+        name <=> root.clone-name;
+        dir <=> root.clone-dir;
+        close => { root.dialog = Dialog.none; }
+        browse => { root.browse-clone(); }
+        start => { root.start-clone(); }
+        cancel => { root.cancel-clone(); }
+    }
+
+    if root.dialog == Dialog.gallery: GalleryWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        loading: root.gallery-loading;
+        shots: root.shots;
+        shot-count: root.shot-count;
+        page: root.shot-page;
+        pages: root.shot-pages;
+        chats: root.chats;
+        chosen-chat: root.chosen-chat;
+        lines: root.chat-lines;
+        query <=> root.chat-query;
+        saves-chats: root.save-chats;
+        close => { root.close-gallery(); }
+        shots-resized(width, height) => { root.shots-resized(width, height); }
+        turn(pages) => { root.turn-shots(pages); }
+        open-shot(index) => { root.open-shot(index); }
+        open-folder(shots) => { root.open-samp-folder(shots); }
+        search(text) => { root.search-chats(text); }
+        choose-chat(index) => { root.choose-chat(index); }
+        open-chat(index) => { root.open-chat(index); }
+        toggle-save-chats => { root.toggle-save-chats(); }
+    }
+
     if root.dialog == Dialog.install: InstallWindow {
         x: 0;
         y: 0;
@@ -1650,12 +1813,14 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height;
         mod: root.asked-mod;
-        uninstalls: root.asked-uninstall;
+        wanted: root.asked-action;
         status: root.mods-status;
         close => { root.dialog = Dialog.none; }
         proceed => {
-            if (root.asked-uninstall) {
+            if (root.asked-action == ModAction.uninstall) {
                 root.uninstall-mod(root.asked-mod.id);
+            } else if (root.asked-action == ModAction.disable) {
+                root.disable-mod(root.asked-mod.id);
             } else {
                 root.install-mod(root.asked-mod.id);
             }
@@ -1696,6 +1861,7 @@ export component MainWindow inherits Window {
         model-cache <=> root.model-cache;
         links-enabled: root.links-enabled;
         skip-loading: root.skip-loading;
+        discord: root.discord;
         auto-update: root.auto-update;
         auto-mods: root.auto-mods;
         language: root.language;
@@ -1712,10 +1878,39 @@ export component MainWindow inherits Window {
         browse-model-cache => { root.browse-model-cache(); }
         export-favorites => { root.export-favorites(); }
         import-favorites => { root.import-favorites(); }
+        ask-reset => { root.dialog = Dialog.reset; }
         toggle-links => { root.toggle-links(); }
         toggle-skip-loading => { root.toggle-skip-loading(); }
+        toggle-discord => { root.toggle-discord(); }
         toggle-auto-update => { root.toggle-auto-update(); }
         toggle-auto-mods => { root.toggle-auto-mods(); }
+        tab <=> root.settings-tab;
+        samp <=> root.samp-settings;
+        samp-settings-changed => { root.samp-settings-changed(); }
+        diagnosis: root.diagnosis;
+        run-diagnosis => { root.run-diagnosis(); }
+        copy-report => { root.copy-report(); }
+        open-log => { root.open-log(); }
+    }
+
+    if root.dialog == Dialog.reset: ResetWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        close => { root.dialog = Dialog.none; }
+        proceed => { root.reset-data(); }
+    }
+
+    if root.dialog == Dialog.crash: CrashWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        crash: root.crash;
+        close => { root.dialog = Dialog.none; }
+        see-diagnosis => { root.open-diagnosis(); }
+        copy-report => { root.copy-report(); }
     }
 
     if root.toast != "": Rectangle {
@@ -1748,6 +1943,31 @@ export component MainWindow inherits Window {
                 text: root.toast;
                 font-weight: 600;
             }
+        }
+    }
+
+    // The name of a button that only has an icon. Not at once, or they would
+    // come and go while the mouse crosses the window.
+    Timer {
+        interval: 400ms;
+        running: App.tip != "" && !root.tip-ready;
+        triggered => { root.tip-ready = true; }
+    }
+
+    if App.tip != "" && root.tip-ready: Rectangle {
+        x: clamp(App.tip-x - self.width / 2, 6px, root.width - self.width - 6px);
+        // Below the button, unless there is no room for it.
+        y: App.tip-bottom + self.height + 12px > root.height ? App.tip-top - self.height - 6px : App.tip-bottom + 6px;
+        width: tip-text.preferred-width + 18px;
+        height: 26px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.button-hover;
+        background: Theme.background;
+
+        tip-text := Label {
+            text: App.tip;
+            font-size: 13px;
         }
     }
 }

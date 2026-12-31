@@ -16,8 +16,8 @@ use crate::packages::{self, Installed, Package};
 use crate::samp::{self, VERSIONS};
 use crate::texts::Language;
 use crate::{
-    game, icons, with_ui, App, Dialog, MainWindow, ModCategory, ModRow, ModState, ModsStatus,
-    Notice, Ui, TAB_MODS,
+    game, icons, with_ui, App, Dialog, MainWindow, ModAction, ModCategory, ModRow, ModState,
+    ModsStatus, Notice, Texts, Ui, TAB_MODS,
 };
 
 /// The catalog is asked for again when it is older than this.
@@ -80,6 +80,19 @@ impl Game {
     fn find(&self, id: &str) -> Option<&(Installed, bool)> {
         self.installed.iter().find(|(installed, _)| installed.id == id)
     }
+
+    /// What the launcher put in the game and is working there.
+    fn enabled(&self) -> impl Iterator<Item = &Installed> {
+        self.installed.iter().map(|(installed, _)| installed).filter(|i| !i.disabled)
+    }
+
+    fn is_enabled(&self, id: &str) -> bool {
+        self.enabled().any(|installed| installed.id == id)
+    }
+
+    fn is_disabled(&self, id: &str) -> bool {
+        self.find(id).is_some_and(|(installed, _)| installed.disabled)
+    }
 }
 
 /// The version of SA-MP of a game. `None` when it is not known.
@@ -97,8 +110,7 @@ impl Mods {
     fn pack_with(&self, id: &str) -> Option<&Installed> {
         let files = &self.catalog.iter().find(|found| found.id == id)?.info.detect;
         let is_pack = |id: &str| self.catalog.iter().any(|other| other.id == id && other.info.pack);
-        let mut installed = self.game.installed.iter().map(|(installed, _)| installed);
-        installed.find(|other| {
+        self.game.enabled().find(|other| {
             other.id != id
                 && is_pack(&other.id)
                 && !files.is_empty()
@@ -109,7 +121,7 @@ impl Mods {
     /// The game has it, whoever put it there. Its version does not matter: the
     /// one that the user chose is not replaced because another mod needs it.
     fn has(&self, id: &str) -> bool {
-        self.game.find(id).is_some() || self.pack_with(id).is_some() || self.is_own(id)
+        self.game.is_enabled(id) || self.pack_with(id).is_some() || self.is_own(id)
     }
 
     /// The user put it in the game without the launcher.
@@ -142,13 +154,31 @@ impl Mods {
             if required == id {
                 pack.is_none()
             } else {
-                pack.is_some_and(|pack| pack.id == id) && self.game.find(required).is_none()
+                pack.is_some_and(|pack| pack.id == id) && !self.game.is_enabled(required)
             }
         };
-        let installed = self.game.installed.iter().map(|(installed, _)| installed);
-        let users =
-            installed.filter(|other| other.id != id && other.requires.iter().any(is_needed));
+        let users = self
+            .game
+            .enabled()
+            .filter(|other| other.id != id && other.requires.iter().any(is_needed));
         users.map(|other| other.name.as_str()).collect()
+    }
+
+    /// The disabled ones that have to be enabled for that one to work, itself
+    /// the last.
+    fn disabled_with(&self, id: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut pending = vec![id];
+        while let Some(id) = pending.pop() {
+            let installed = self.game.find(id).map(|(installed, _)| installed);
+            let Some(installed) = installed.filter(|i| i.disabled) else { continue };
+            if !found.contains(&installed.id) {
+                found.push(installed.id.clone());
+                pending.extend(installed.requires.iter().map(String::as_str));
+            }
+        }
+        found.reverse();
+        found
     }
 
     /// There is another package, which has something for the SA-MP of the game.
@@ -178,6 +208,7 @@ impl Mods {
             let pack = self.pack_with(&found.id);
             let state = match installed {
                 _ if pack.is_some() => ModState::Included,
+                Some((installed, _)) if installed.disabled => ModState::Disabled,
                 Some((_, false)) => ModState::Damaged,
                 Some(_) if self.is_outdated(found) => ModState::Outdated,
                 Some(_) if self.is_for_other_samp(found) => ModState::OtherSamp,
@@ -215,7 +246,7 @@ impl Mods {
             name: installed.name.as_str().into(),
             version: installed.version.as_str().into(),
             installed_version: installed.version.as_str().into(),
-            state: ModState::Unlisted,
+            state: if installed.disabled { ModState::Disabled } else { ModState::Unlisted },
             ..Default::default()
         });
         listed.chain(others).collect()
@@ -260,13 +291,15 @@ fn format_size(bytes: u64, language: Language) -> String {
 
 pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     let handler = ui.clone();
-    window.on_ask_mod(move |row, uninstalls| handler.ask_mod(row, uninstalls));
+    window.on_ask_mod(move |row, action| handler.ask_mod(row, action));
     let handler = ui.clone();
     window.on_install_mod(move |id| handler.install_mod(&id));
     let handler = ui.clone();
     window.on_accept_mods_notice(move || handler.accept_mods_notice());
     let handler = ui.clone();
     window.on_uninstall_mod(move |id| handler.uninstall_mod(&id));
+    let handler = ui.clone();
+    window.on_disable_mod(move |id| handler.disable_mod(&id));
     let handler = ui.clone();
     window.on_retry_mods(move || handler.load_catalog());
     let handler = ui.clone();
@@ -344,6 +377,7 @@ impl Ui {
         self.window.upgrade().is_some_and(|window| {
             window.get_install_status().running
                 || window.get_components().running
+                || window.get_clone_status().running
                 || window.get_mods_status().busy
         })
     }
@@ -524,24 +558,28 @@ impl Ui {
     }
 
     /// Nothing is changed until the user has seen in which profile.
-    fn ask_mod(&self, row: ModRow, uninstalls: bool) {
-        if self.mods_blocked() || (uninstalls && self.is_mod_needed(&row.id)) {
+    fn ask_mod(&self, row: ModRow, action: ModAction) {
+        let takes_out = action != ModAction::Install;
+        if self.mods_blocked() || (takes_out && self.is_mod_needed(&row.id, action)) {
             return;
         }
         let Some(window) = self.window.upgrade() else { return };
         window.set_asked_mod(row);
-        window.set_asked_uninstall(uninstalls);
+        window.set_asked_action(action);
         window.set_dialog(Dialog::ModAction);
     }
 
     /// Tells which ones need it.
-    fn is_mod_needed(&self, id: &str) -> bool {
+    fn is_mod_needed(&self, id: &str, action: ModAction) -> bool {
         let users = self.state.borrow().mods.users_of(id).join(", ");
         if users.is_empty() {
             return false;
         }
         self.show_toast(Notice::Warning, |texts| {
-            slint::format!("{} {users}", texts.error_mod_needed)
+            let is_disabling = action == ModAction::Disable;
+            let error =
+                if is_disabling { texts.error_mod_needed_on } else { texts.error_mod_needed };
+            slint::format!("{error} {users}")
         });
         true
     }
@@ -551,14 +589,21 @@ impl Ui {
         if self.mods_blocked() {
             return;
         }
-        let (wanted, samp) = {
+        let (wanted, lacks_files, was_disabled) = {
             let mods = &self.state.borrow().mods;
             if let Some(pack) = mods.pack_with(id) {
                 return self.show_toast(Notice::Warning, |texts| {
                     slint::format!("{} {}", texts.mod_in_pack, pack.name)
                 });
             }
-            (mods.plan(id), mods.game.samp)
+            let wanted = mods.plan(id);
+            // The disabled ones already have their files.
+            let lacks_files = |found: &Mod| {
+                !mods.game.is_disabled(&found.id)
+                    && found.info.variant_for(mods.game.samp).is_none()
+            };
+            let lacks_files = wanted.as_ref().is_ok_and(|(all, _)| all.iter().any(lacks_files));
+            (wanted, lacks_files, mods.game.is_disabled(id))
         };
         if !self.state.borrow().store.data.accepted_mods_notice {
             let Some(window) = self.window.upgrade() else { return };
@@ -568,10 +613,15 @@ impl Ui {
             return;
         }
         match wanted {
-            Ok((wanted, _)) if wanted.iter().any(|m| m.info.variant_for(samp).is_none()) => {
+            Ok(_) if lacks_files => {
                 self.show_mods_error(false, |texts| texts.mod_unavailable);
             }
-            Ok((wanted, kept)) => self.put_mods(id, wanted, kept, false),
+            Ok((wanted, kept)) if was_disabled => {
+                self.put_mods(id, wanted, kept, |texts| texts.done_mod_enabled.clone());
+            }
+            Ok((wanted, kept)) => self.put_mods(id, wanted, kept, |texts| texts.done_mod.clone()),
+            // It left the catalog, or there is no connection.
+            Err(_) if was_disabled => self.enable_mod(id),
             Err(missing) => {
                 warn!("{id} needs {missing}, which is not in the catalog");
                 self.show_mods_error(false, |texts| {
@@ -601,7 +651,8 @@ impl Ui {
             let mods = &mut state.mods;
             let outdated = mods.catalog.iter().filter(|found| {
                 let is_known = found.info.requires.iter().all(|id| mods.has(id));
-                let is_wanted = (mods.is_outdated(found) || mods.is_for_other_samp(found))
+                let is_wanted = mods.game.is_enabled(&found.id)
+                    && (mods.is_outdated(found) || mods.is_for_other_samp(found))
                     && mods.pack_with(&found.id).is_none();
                 is_wanted && is_known && !mods.tried.contains(&attempt(found, mods.game.samp))
             });
@@ -620,12 +671,18 @@ impl Ui {
             let attempts = wanted.iter().map(|found| attempt(found, mods.game.samp));
             mods.tried.extend(attempts);
         }
-        self.put_mods("", wanted, Vec::new(), true);
+        self.put_mods("", wanted, Vec::new(), |texts| texts.done_mods_updated.clone());
     }
 
     /// `id` is the one that shows the progress, and `kept` what the user is told
     /// that was not changed.
-    fn put_mods(&self, id: &str, wanted: Vec<Mod>, kept: Vec<String>, is_automatic: bool) {
+    fn put_mods(
+        &self,
+        id: &str,
+        wanted: Vec<Mod>,
+        kept: Vec<String>,
+        done: fn(&Texts) -> SharedString,
+    ) {
         let (dir, game_dir) = {
             let state = self.state.borrow();
             (ClientFiles::new(&state.store.dir).mods(), state.mods.game.dir.clone())
@@ -645,8 +702,7 @@ impl Ui {
             with_ui(move |ui| {
                 ui.mods_finished(result, |ui| {
                     ui.show_toast(Notice::Done, |texts| {
-                        let done =
-                            if is_automatic { texts.done_mods_updated } else { texts.done_mod };
+                        let done = done(&texts);
                         if kept.is_empty() {
                             return slint::format!("{done} {names}");
                         }
@@ -658,19 +714,58 @@ impl Ui {
     }
 
     fn uninstall_mod(&self, id: &str) {
-        if self.mods_blocked() || self.is_mod_needed(id) {
+        if self.mods_blocked() || self.is_mod_needed(id, ModAction::Uninstall) {
             return;
         }
+        let id = id.to_string();
+        self.change_mod(
+            &id.clone(),
+            move |game_dir| packages::uninstall(game_dir, &id),
+            |ui| ui.show_toast(Notice::Removed, |texts| texts.done_mod_removed),
+        );
+    }
+
+    fn disable_mod(&self, id: &str) {
+        if self.mods_blocked() || self.is_mod_needed(id, ModAction::Disable) {
+            return;
+        }
+        let id = id.to_string();
+        self.change_mod(
+            &id.clone(),
+            move |game_dir| packages::disable(game_dir, &id),
+            |ui| ui.show_toast(Notice::Done, |texts| texts.done_mod_disabled),
+        );
+    }
+
+    fn enable_mod(&self, id: &str) {
+        let (ids, name) = {
+            let mods = &self.state.borrow().mods;
+            let name = mods.game.find(id).map(|(installed, _)| installed.name.clone());
+            (mods.disabled_with(id), name.unwrap_or_default())
+        };
+        self.change_mod(
+            id,
+            move |game_dir| ids.iter().try_for_each(|id| packages::enable(game_dir, id)),
+            move |ui| {
+                ui.show_toast(Notice::Done, |texts| {
+                    slint::format!("{} {name}", texts.done_mod_enabled)
+                });
+            },
+        );
+    }
+
+    /// Something that does not need to download anything.
+    fn change_mod(
+        &self,
+        id: &str,
+        change: impl FnOnce(&Path) -> Result<()> + Send + 'static,
+        done: impl FnOnce(&Ui) + Send + 'static,
+    ) {
         let game_dir = self.state.borrow().mods.game.dir.clone();
         self.start_mods(id);
-        let id = id.to_string();
         std::thread::spawn(move || {
-            let result = packages::uninstall(&game_dir, &id);
-            with_ui(move |ui| {
-                ui.mods_finished(result, |ui| {
-                    ui.show_toast(Notice::Removed, |texts| texts.done_mod_removed);
-                })
-            });
+            let result = change(&game_dir);
+            with_ui(move |ui| ui.mods_finished(result, done));
         });
     }
 
@@ -720,6 +815,10 @@ fn attempt(found: &Mod, samp: Option<&str>) -> String {
 }
 
 fn put(found: &Mod, dir: &Path, game_dir: &Path, progress: &dyn Fn(f32)) -> Result<()> {
+    // As it was: enabling a mod does not update it.
+    if packages::is_disabled(game_dir, &found.id) {
+        return packages::enable(game_dir, &found.id);
+    }
     // It is looked at now, because it may have changed since the last time.
     let Some(variant) = found.info.variant_for(samp_of(game_dir)) else {
         return Err(LauncherError::InvalidInput(format!("{} has no files for it", found.id)));
@@ -853,6 +952,30 @@ mod tests {
         let rows = found.category_rows(Language::Spanish);
         let rows: Vec<_> = rows.iter().map(|row| (row.name.as_str(), row.count)).collect();
         assert_eq!(rows, [("b", 2)]);
+    }
+
+    #[test]
+    fn a_disabled_mod_does_not_count() {
+        const USER: (&str, &[&str], &str) = ("user", &["user.asi"], "cleo");
+        const CLEO: (&str, &[&str], &str) = ("cleo", &["CLEO.asi"], "");
+        let with_off = |installed: &[(&str, &[&str], &str)], off: &[&str]| {
+            let mut found = mods(installed);
+            for (installed, _) in &mut found.game.installed {
+                installed.disabled = off.contains(&installed.id.as_str());
+            }
+            found
+        };
+        // Nothing that works needs it.
+        assert!(with_off(&[CLEO, USER], &["user"]).users_of("cleo").is_empty());
+        assert!(with_off(&[PACK, CLEO], &["pack"]).pack_with("cleo").is_none());
+        let found = with_off(&[CLEO, USER], &["cleo", "user"]);
+        assert!(!found.has("cleo"));
+        assert_eq!(found.disabled_with("user"), ["cleo", "user"]);
+        assert_eq!(with_off(&[CLEO, USER], &["user"]).disabled_with("user"), ["user"]);
+        let rows = found.rows(Language::English);
+        let is_off =
+            |id: &str| rows.iter().any(|row| row.id == id && row.state == ModState::Disabled);
+        assert!(is_off("cleo") && is_off("user") && !is_off("fix"));
     }
 
     #[test]

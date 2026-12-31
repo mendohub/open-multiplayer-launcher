@@ -18,11 +18,14 @@ use crate::{game, samp};
 const MANIFEST: &str = "omp-launcher-mods.json";
 /// The files that a mod took the place of.
 const BACKUP_DIR: &str = "omp-launcher-backup";
+/// The files of the mods that are disabled, in a folder for each one.
+const DISABLED_DIR: &str = "omp-launcher-disabled";
 /// Only exists while something is being installed.
 const WORK_DIR: &str = "omp-launcher-mods.tmp";
 
 /// Not from a package: without them there is no game, or no way back.
-const PROTECTED: [&str; 5] = [GTA_SA_EXECUTABLE, SAMP_DLL, MANIFEST, BACKUP_DIR, WORK_DIR];
+const PROTECTED: [&str; 6] =
+    [GTA_SA_EXECUTABLE, SAMP_DLL, MANIFEST, BACKUP_DIR, DISABLED_DIR, WORK_DIR];
 
 const MAX_FILES: usize = 20_000;
 const MAX_SIZE: u64 = 4 * 1024 * 1024 * 1024;
@@ -38,6 +41,8 @@ pub struct Installed {
     pub requires: Vec<String>,
     /// The folder of the package that was used, if it has one for each SA-MP.
     pub variant: String,
+    /// Its files are not in the game, but aside.
+    pub disabled: bool,
     files: Vec<InstalledFile>,
 }
 
@@ -153,6 +158,15 @@ impl Manifest {
         Ok(())
     }
 
+    /// The files that are in the game.
+    fn enabled(&self) -> impl Iterator<Item = &InstalledFile> {
+        self.mods.iter().filter(|installed| !installed.disabled).flat_map(|i| &i.files)
+    }
+
+    fn is_disabled(&self, id: &str) -> bool {
+        self.mods.iter().any(|installed| installed.id == id && installed.disabled)
+    }
+
     fn take(&mut self, id: &str) -> Option<Installed> {
         let index = self.mods.iter().position(|installed| installed.id == id)?;
         Some(self.mods.remove(index))
@@ -162,7 +176,8 @@ impl Manifest {
     /// have. It stays, so for them it is not one that is missing.
     fn inherit(&mut self, game_dir: &Path, file: &InstalledFile) {
         let is_there = fs::metadata(game_dir.join(&file.path)).is_ok_and(|f| f.len() == file.size);
-        let files = self.mods.iter_mut().flat_map(|installed| &mut installed.files);
+        let enabled = self.mods.iter_mut().filter(|installed| !installed.disabled);
+        let files = enabled.flat_map(|installed| &mut installed.files);
         let mut same: Vec<_> = files.filter(|other| is_same(&other.path, &file.path)).collect();
         if is_there && same.iter().all(|other| other.size != file.size) {
             for other in &mut same {
@@ -172,7 +187,7 @@ impl Manifest {
     }
 
     fn owns(&self, path: &str) -> bool {
-        self.mods.iter().any(|installed| installed.has(path))
+        self.enabled().any(|file| is_same(&file.path, path))
     }
 }
 
@@ -192,13 +207,14 @@ pub fn installed(game_dir: &Path) -> Vec<(Installed, bool)> {
         installed.files.iter().all(|file| {
             let Ok(found) = fs::metadata(game_dir.join(&file.path)) else { return false };
             // Another mod may have put its own version of a file.
-            let mut owners = manifest.mods.iter().flat_map(|other| &other.files);
+            let mut owners = manifest.enabled();
             found.is_file()
                 && (file.keep
                     || owners.any(|o| is_same(&o.path, &file.path) && o.size == found.len()))
         })
     };
-    let complete: Vec<_> = manifest.mods.iter().map(is_complete).collect();
+    // What a disabled one has is looked at when it is enabled.
+    let complete: Vec<_> = manifest.mods.iter().map(|i| i.disabled || is_complete(i)).collect();
     manifest.mods.into_iter().zip(complete).collect()
 }
 
@@ -280,14 +296,70 @@ impl<'a> Work<'a> {
             if is_known || crate::files::sha256_of(&target).is_ok_and(|s| s == file.sha256) {
                 self.discard(&file.path)?;
             } else {
-                let backup = self.backup(&file.path);
-                if backup.exists() {
-                    self.moves.rename(backup.clone(), samp::copy_name(&backup))?;
-                }
-                self.moves.rename(target.clone(), backup)?;
+                self.keep_backup(&file.path)?;
             }
         }
         self.moves.rename(self.new_dir().join(&file.path), target)
+    }
+
+    fn keep_backup(&mut self, path: &str) -> Result<()> {
+        let backup = self.backup(path);
+        if backup.exists() {
+            self.moves.rename(backup.clone(), samp::copy_name(&backup))?;
+        }
+        self.moves.rename(self.target(path), backup)
+    }
+
+    fn restore_backup(&mut self, path: &str) -> Result<()> {
+        let (backup, target) = (self.backup(path), self.target(path));
+        if backup.is_file() && !target.exists() {
+            self.moves.rename(backup, target)?;
+        }
+        Ok(())
+    }
+
+    /// Takes a file out of the game, as it is now, to bring it back later.
+    fn put_aside(
+        &mut self,
+        file: &mut InstalledFile,
+        aside: &Path,
+        others: &Manifest,
+    ) -> Result<()> {
+        let target = self.target(&file.path);
+        if !target.is_file() {
+            return Ok(());
+        }
+        let stored = aside.join(&file.path);
+        if !others.owns(&file.path) {
+            self.moves.rename(target, stored)?;
+            return self.restore_backup(&file.path);
+        }
+        // The others still need it, and it may be the one of any of them.
+        let copy = self.new_dir().join(&file.path);
+        if let Some(parent) = copy.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let size = fs::copy(&target, &copy)?;
+        let mut same = others.enabled().filter(|other| is_same(&other.path, &file.path));
+        if let Some(other) = same.find(|other| size != file.size && other.size == size) {
+            (file.size, file.sha256) = (other.size, other.sha256.clone());
+        }
+        self.moves.rename(copy, stored)
+    }
+
+    fn bring_back(&mut self, file: &InstalledFile, aside: &Path, others: &Manifest) -> Result<()> {
+        let (stored, target) = (aside.join(&file.path), self.target(&file.path));
+        // Without the stored one, it is seen as damaged and can be repaired.
+        if !stored.is_file() || others.owns(&file.path) {
+            return Ok(());
+        }
+        if target.is_dir() {
+            return Err(LauncherError::InvalidInput(format!("{} is a folder", target.display())));
+        }
+        if target.exists() {
+            self.keep_backup(&file.path)?;
+        }
+        self.moves.rename(stored, target)
     }
 
     /// Takes out what no other mod has, and brings back what was there before.
@@ -304,11 +376,7 @@ impl<'a> Work<'a> {
             }
             self.discard(&file.path)?;
         }
-        let backup = self.backup(&file.path);
-        if backup.is_file() && !target.exists() {
-            self.moves.rename(backup, target)?;
-        }
-        Ok(())
+        self.restore_backup(&file.path)
     }
 
     /// Either everything is done, or the folder is left as it was.
@@ -342,8 +410,81 @@ fn remove_empty_parents(file: &Path, game_dir: &Path) {
     }
 }
 
+/// Where the files of a disabled mod are.
+fn aside_dir(game_dir: &Path, id: &str) -> Result<PathBuf> {
+    if !is_safe_name(id) || id.contains(['/', '\\']) {
+        return Err(LauncherError::InvalidInput(format!("{id:?} is not a name")));
+    }
+    Ok(game_dir.join(DISABLED_DIR).join(id))
+}
+
+pub fn is_disabled(game_dir: &Path, id: &str) -> bool {
+    Manifest::load(game_dir).is_ok_and(|manifest| manifest.is_disabled(id))
+}
+
+/// Leaves the game as if the mod was not there, and keeps its files aside.
+pub fn disable(game_dir: &Path, id: &str) -> Result<()> {
+    let aside = aside_dir(game_dir, id)?;
+    let previous = Manifest::load(game_dir)?;
+    let index = previous.mods.iter().position(|installed| installed.id == id);
+    let Some(index) = index.filter(|_| !previous.is_disabled(id)) else { return Ok(()) };
+    let mut work = Work::start(game_dir)?;
+    let mut files = previous.mods[index].files.clone();
+    let result = (|| {
+        if aside.exists() {
+            work.moves.rename(aside.clone(), samp::copy_name(&aside))?;
+        }
+        // First, so nothing is lost track of if the computer is turned off:
+        // the files that are still in the game are the ones that it needs.
+        let mut current = previous.clone();
+        current.mods[index].disabled = true;
+        current.save(game_dir)?;
+        files.iter_mut().try_for_each(|file| work.put_aside(file, &aside, &current))?;
+        files.iter().for_each(|file| current.inherit(game_dir, file));
+        current.mods[index].files = files.clone();
+        current.save(game_dir)
+    })();
+    if result.is_err() {
+        if let Err(error) = previous.save(game_dir) {
+            warn!("Could not restore the list of mods: {error}");
+        }
+    }
+    work.finish(result, &files)?;
+    info!("Disabled {id} in {}", game_dir.display());
+    Ok(())
+}
+
+/// Puts back the files of a disabled mod, as they were.
+pub fn enable(game_dir: &Path, id: &str) -> Result<()> {
+    let aside = aside_dir(game_dir, id)?;
+    let mut manifest = Manifest::load(game_dir)?;
+    let index = manifest.mods.iter().position(|installed| installed.id == id);
+    let Some(index) = index.filter(|_| manifest.is_disabled(id)) else { return Ok(()) };
+    let mut work = Work::start(game_dir)?;
+    let files = manifest.mods[index].files.clone();
+    let result = (|| {
+        files.iter().try_for_each(|file| work.bring_back(file, &aside, &manifest))?;
+        // Only what other mods already have in the game.
+        if aside.exists() {
+            let left = work.dir.join("aside");
+            work.moves.rename(aside.clone(), left)?;
+        }
+        manifest.mods[index].disabled = false;
+        manifest.save(game_dir)
+    })();
+    work.finish(result, &files)?;
+    // Only if there are no more.
+    let _ = fs::remove_dir(game_dir.join(DISABLED_DIR));
+    info!("Enabled {id} in {}", game_dir.display());
+    Ok(())
+}
+
 /// Installs, repairs or updates a mod: whatever it had before is replaced.
 pub fn install(game_dir: &Path, package: &Package) -> Result<()> {
+    // A list that is damaged is replaced later.
+    if is_disabled(game_dir, package.id) {
+        enable(game_dir, package.id)?;
+    }
     let mut work = Work::start(game_dir)?;
     let mut removed = Vec::new();
     let result = put_package(&mut work, package, &mut removed);
@@ -372,6 +513,7 @@ fn put_package(work: &mut Work, package: &Package, removed: &mut Vec<InstalledFi
         sha256: package.sha256.to_string(),
         requires: package.requires.to_vec(),
         variant: package.variant.to_string(),
+        disabled: false,
         files,
     };
     *removed = old.files.iter().filter(|file| !new.has(&file.path)).cloned().collect();
@@ -394,6 +536,8 @@ fn put_package(work: &mut Work, package: &Package, removed: &mut Vec<InstalledFi
 }
 
 pub fn uninstall(game_dir: &Path, id: &str) -> Result<()> {
+    // Its settings, which are the ones of the user, stay in the game.
+    enable(game_dir, id)?;
     let mut work = Work::start(game_dir)?;
     let mut removed = Vec::new();
     let result = (|| {
@@ -604,6 +748,95 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn disables_a_mod_without_losing_anything() {
+        let game = Game::new("disable");
+        game.write("vorbisFile.dll", "original");
+        let files = [("CLEO.asi", "cleo"), ("vorbisFile.dll", "loader"), ("cleo/cleo.ini", "a=1")];
+        game.install("cleo", "1", &files).unwrap();
+        game.install("other", "1", &[("bass.dll", "bass"), ("vorbisFile.dll", "newer one")])
+            .unwrap();
+        game.write("cleo/cleo.ini", "a=mine");
+        game.write("cleo/log.txt", "log");
+
+        disable(&game.dir(), "cleo").unwrap();
+        let aside = |name: &str| format!("{DISABLED_DIR}/cleo/{name}");
+        let (asi, dll, ini) = (aside("CLEO.asi"), aside("vorbisFile.dll"), aside("cleo/cleo.ini"));
+        let backup = (&*format!("{BACKUP_DIR}/vorbisFile.dll"), "original");
+        game.has(&[
+            (&asi, "cleo"),
+            (&dll, "newer one"),
+            (&ini, "a=mine"),
+            ("cleo/log.txt", "log"),
+            ("bass.dll", "bass"),
+            ("vorbisFile.dll", "newer one"),
+            backup,
+        ]);
+        assert!(is_disabled(&game.dir(), "cleo") && !is_disabled(&game.dir(), "other"));
+        assert_eq!(game.complete(), [true, true]);
+        // Twice is the same.
+        disable(&game.dir(), "cleo").unwrap();
+
+        // Nobody in the game has the shared file now.
+        uninstall(&game.dir(), "other").unwrap();
+        game.has(&[
+            (&asi, "cleo"),
+            (&dll, "newer one"),
+            (&ini, "a=mine"),
+            ("cleo/log.txt", "log"),
+            ("vorbisFile.dll", "original"),
+        ]);
+        enable(&game.dir(), "cleo").unwrap();
+        game.has(&[
+            ("CLEO.asi", "cleo"),
+            ("vorbisFile.dll", "newer one"),
+            ("cleo/cleo.ini", "a=mine"),
+            ("cleo/log.txt", "log"),
+            backup,
+        ]);
+        assert_eq!(game.complete(), [true]);
+        assert!(!game.dir().join(DISABLED_DIR).exists());
+
+        // A disabled one can be updated and uninstalled too.
+        disable(&game.dir(), "cleo").unwrap();
+        game.install("cleo", "2", &[("CLEO.asi", "cleo 2"), ("cleo/cleo.ini", "a=2")]).unwrap();
+        game.has(&[
+            ("CLEO.asi", "cleo 2"),
+            ("vorbisFile.dll", "original"),
+            ("cleo/cleo.ini", "a=mine"),
+            ("cleo/log.txt", "log"),
+        ]);
+        disable(&game.dir(), "cleo").unwrap();
+        uninstall(&game.dir(), "cleo").unwrap();
+        game.has(&[
+            ("vorbisFile.dll", "original"),
+            ("cleo/cleo.ini", "a=mine"),
+            ("cleo/log.txt", "log"),
+        ]);
+    }
+
+    #[test]
+    fn a_mod_that_is_being_used_is_not_disabled() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let game = Game::new("in-use");
+        game.install("a", "1", &[("a.asi", "a"), ("b.asi", "b")]).unwrap();
+        // Like the game has it.
+        let file = fs::OpenOptions::new().read(true).share_mode(1).open(game.dir().join("b.asi"));
+        assert!(matches!(disable(&game.dir(), "a"), Err(LauncherError::InUse(_))));
+        assert!(!is_disabled(&game.dir(), "a"));
+        game.has(&[("a.asi", "a"), ("b.asi", "b")]);
+        assert_eq!(game.complete(), [true]);
+        drop(file);
+        disable(&game.dir(), "a").unwrap();
+
+        // Something else was put in its place in the meantime.
+        game.write("a.asi", "mine");
+        enable(&game.dir(), "a").unwrap();
+        let backup = format!("{BACKUP_DIR}/a.asi");
+        game.has(&[("a.asi", "a"), ("b.asi", "b"), (&backup, "mine")]);
+        assert!(aside_dir(&game.dir(), "../a").is_err() && aside_dir(&game.dir(), "a/b").is_err());
     }
 
     #[test]

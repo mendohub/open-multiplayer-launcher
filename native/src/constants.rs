@@ -5,6 +5,9 @@ pub const GTA_SA_EXECUTABLE: &str = "gta_sa.exe";
 pub const SAMP_DLL: &str = "samp.dll";
 pub const OMP_CLIENT_DLL: &str = "omp-client.dll";
 
+/// In the documents of the user.
+pub const USER_FILES_DIR: &str = "GTA San Andreas User Files";
+
 pub const SAMP_REGISTRY_KEY: &str = r"Software\SAMP";
 
 pub const INJECTION_MAX_RETRIES: u32 = 5;

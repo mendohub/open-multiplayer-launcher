@@ -55,6 +55,11 @@ impl History {
         })
     }
 
+    /// How many of the last pings were answered.
+    pub fn answered(&self) -> usize {
+        self.0.iter().flatten().count()
+    }
+
     /// Half of the scale of the chart: a round number, with some room above.
     pub fn half_scale(&self) -> u32 {
         let highest = self.0.iter().copied().flatten().max().unwrap_or(0);
