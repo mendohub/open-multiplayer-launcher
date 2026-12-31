@@ -9,7 +9,7 @@
 **Español** · [English](./README.en.md)
 
 [![Compilación](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=compilaci%C3%B3n)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
-![Windows 7 o posterior](https://img.shields.io/badge/Windows-7%20o%20posterior-897AF1?style=flat-square)
+![Windows 7/10/11](https://img.shields.io/badge/Windows-7%20o%20posterior-897AF1?style=flat-square)
 ![Rust](https://img.shields.io/badge/hecho%20con-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
 ![Portable](https://img.shields.io/badge/portable-14%2C4%20MB-897AF1?style=flat-square)
 [![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
