@@ -245,7 +245,7 @@ Keep a copy of the game for each purpose and switch between them with a button. 
 
 ### Mods
 
-Every mod shows its cover, its information and the compatible SA-MP versions, and all of them are sorted into categories. If it needs another one, both are installed. Uninstalling it brings back the files of the game that it had replaced.
+Every mod shows its cover, its information and the compatible SA-MP versions, and all of them are sorted into categories. If it needs another one that you do not have, both are installed; if you already have it, in any version, it stays as it is. Uninstalling it brings back the files of the game that it had replaced.
 
 <div align="center">
 <img src="./docs/images/en/mods.png" alt="Mods tab, with the catalog" width="850">

@@ -245,7 +245,7 @@ Ten una copia del juego para cada cosa y cambia de una a otra con un botón. El 
 
 ### Mods
 
-Cada mod muestra su portada, su información y las versiones de SA-MP compatibles, y todos están ordenados por categorías. Si necesita otro, se instalan los dos. Al desinstalarlo, vuelven los archivos del juego que había reemplazado.
+Cada mod muestra su portada, su información y las versiones de SA-MP compatibles, y todos están ordenados por categorías. Si necesita otro y no lo tienes, se instalan los dos; si ya lo tienes, en cualquier versión, se queda como está. Al desinstalarlo, vuelven los archivos del juego que había reemplazado.
 
 <div align="center">
 <img src="./docs/images/es/mods.png" alt="Pestaña Mods, con el catálogo" width="850">

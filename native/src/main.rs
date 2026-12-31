@@ -77,6 +77,7 @@ const SEARCH_DELAY: Duration = Duration::from_millis(350);
 /// What the window does when it is minimized, before releasing its memory.
 const MINIMIZE_TIME: Duration = Duration::from_secs(2);
 const TOAST_TIME: Duration = Duration::from_millis(2500);
+const TOAST_LETTER_TIME: Duration = Duration::from_millis(60);
 
 /// The lists hold indexes into `servers`, where nothing is ever removed.
 struct State {
@@ -536,9 +537,12 @@ impl Ui {
 
     fn show_toast(&self, kind: Notice, text: impl FnOnce(Texts) -> SharedString) {
         let Some(window) = self.window.upgrade() else { return };
+        let text = text(window.global::<App>().get_texts());
+        // The long ones need more time to be read.
+        let time = TOAST_TIME.max(TOAST_LETTER_TIME * text.chars().count() as u32);
         window.set_toast_kind(kind);
-        window.set_toast(text(window.global::<App>().get_texts()));
-        self.toast_timer.start(slint::TimerMode::SingleShot, TOAST_TIME, move || {
+        window.set_toast(text);
+        self.toast_timer.start(slint::TimerMode::SingleShot, time, move || {
             window.set_toast(SharedString::new());
         });
     }

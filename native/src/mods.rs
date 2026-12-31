@@ -104,6 +104,35 @@ impl Mods {
         })
     }
 
+    /// The game has it, whoever put it there. Its version does not matter: the
+    /// one that the user chose is not replaced because another mod needs it.
+    fn has(&self, id: &str) -> bool {
+        self.game.find(id).is_some() || self.pack_with(id).is_some() || self.is_own(id)
+    }
+
+    /// The user put it in the game without the launcher.
+    fn is_own(&self, id: &str) -> bool {
+        self.game.detected.contains(id)
+            && self.game.find(id).is_none()
+            && self.pack_with(id).is_none()
+    }
+
+    /// What has to be installed for a mod to work, itself the last, and what it
+    /// needs that stays as the user has it.
+    fn plan(&self, id: &str) -> std::result::Result<(Vec<Mod>, Vec<String>), String> {
+        let ids = self.catalog.iter().map(|found| found.id.as_str());
+        let present = ids.filter(|id| self.has(id)).collect();
+        let wanted = catalog::with_requirements(&self.catalog, &present, id)?;
+        let mut kept: Vec<&String> = Vec::new();
+        for required in wanted.iter().flat_map(|found| &found.info.requires) {
+            if required != id && self.is_own(required) && !kept.contains(&required) {
+                kept.push(required);
+            }
+        }
+        let kept = kept.into_iter().map(|id| self.name_of(id).to_string()).collect();
+        Ok((wanted.into_iter().cloned().collect(), kept))
+    }
+
     /// Installed mods that need that one, or something that only it has.
     fn users_of(&self, id: &str) -> Vec<&str> {
         let is_needed = |required: &String| {
@@ -477,7 +506,7 @@ impl Ui {
         self.blocked_by_game()
     }
 
-    /// Installs, repairs or updates it, along with what it needs.
+    /// Installs, repairs or updates it, along with what it needs and is missing.
     fn install_mod(&self, id: &str) {
         if self.mods_blocked() {
             return;
@@ -489,18 +518,13 @@ impl Ui {
                     slint::format!("{} {}", texts.mod_in_pack, pack.name)
                 });
             }
-            let has = |id: &&str| mods.game.find(id).is_some() || mods.pack_with(id).is_some();
-            let installed = mods.catalog.iter().map(|found| found.id.as_str()).filter(has);
-            let installed = installed.collect();
-            let wanted = catalog::with_requirements(&mods.catalog, &installed, id);
-            let wanted = wanted.map(|wanted| wanted.into_iter().cloned().collect::<Vec<_>>());
-            (wanted, mods.game.samp)
+            (mods.plan(id), mods.game.samp)
         };
         match wanted {
-            Ok(wanted) if wanted.iter().any(|m| m.info.variant_for(samp).is_none()) => {
+            Ok((wanted, _)) if wanted.iter().any(|m| m.info.variant_for(samp).is_none()) => {
                 self.show_mods_error(false, |texts| texts.mod_unavailable);
             }
-            Ok(wanted) => self.put_mods(id, wanted, false),
+            Ok((wanted, kept)) => self.put_mods(id, wanted, kept, false),
             Err(missing) => {
                 warn!("{id} needs {missing}, which is not in the catalog");
                 self.show_mods_error(false, |texts| {
@@ -518,9 +542,7 @@ impl Ui {
             }
             let mods = &mut state.mods;
             let outdated = mods.catalog.iter().filter(|found| {
-                let has =
-                    |id: &String| mods.game.find(id).is_some() || mods.pack_with(id).is_some();
-                let is_known = found.info.requires.iter().all(has);
+                let is_known = found.info.requires.iter().all(|id| mods.has(id));
                 let is_wanted = (mods.is_outdated(found) || mods.is_for_other_samp(found))
                     && mods.pack_with(&found.id).is_none();
                 is_wanted && is_known && !mods.tried.contains(&attempt(found, mods.game.samp))
@@ -540,11 +562,12 @@ impl Ui {
             let attempts = wanted.iter().map(|found| attempt(found, mods.game.samp));
             mods.tried.extend(attempts);
         }
-        self.put_mods("", wanted, true);
+        self.put_mods("", wanted, Vec::new(), true);
     }
 
-    /// `id` is the one that shows the progress.
-    fn put_mods(&self, id: &str, wanted: Vec<Mod>, is_automatic: bool) {
+    /// `id` is the one that shows the progress, and `kept` what the user is told
+    /// that was not changed.
+    fn put_mods(&self, id: &str, wanted: Vec<Mod>, kept: Vec<String>, is_automatic: bool) {
         let (dir, game_dir) = {
             let state = self.state.borrow();
             (ClientFiles::new(&state.store.dir).mods(), state.mods.game.dir.clone())
@@ -566,7 +589,10 @@ impl Ui {
                     ui.show_toast(Notice::Done, |texts| {
                         let done =
                             if is_automatic { texts.done_mods_updated } else { texts.done_mod };
-                        slint::format!("{done} {names}")
+                        if kept.is_empty() {
+                            return slint::format!("{done} {names}");
+                        }
+                        slint::format!("{done} {names}. {} {}", texts.mod_kept, kept.join(", "))
                     });
                 })
             });
@@ -720,6 +746,33 @@ mod tests {
         let included = (ModState::Included, "pack");
         assert_eq!(states[..4], [included, absent, included, absent]);
         assert_eq!(states[4].1, "");
+    }
+
+    #[test]
+    fn keeps_what_the_user_already_had() {
+        let look = |installed: &[(&str, &[&str], &str)], detected: &[&str]| {
+            let mut found = mods(installed);
+            let needs = |id: &str, requires: &str| {
+                let info = format!(r#"{{"name": "{id}", "requires": [{requires}]}}"#);
+                Mod::for_tests(id, &info)
+            };
+            found.catalog.push(needs("funcs", r#""cleo""#));
+            found.catalog.push(needs("moon", r#""loader", "funcs""#));
+            found.game.detected = detected.iter().map(|id| id.to_string()).collect();
+            let (wanted, kept) = found.plan("moon").unwrap();
+            (wanted.into_iter().map(|found| found.id).collect::<Vec<_>>().join(" "), kept.len())
+        };
+        assert_eq!(look(&[], &[]), ("loader cleo funcs moon".to_string(), 0));
+        assert_eq!(look(&[], &["cleo"]), ("loader funcs moon".to_string(), 1));
+        assert_eq!(look(&[], &["cleo", "loader"]), ("funcs moon".to_string(), 2));
+        // What it needs is up to who put it there.
+        assert_eq!(look(&[], &["funcs"]), ("loader moon".to_string(), 1));
+        // The one that is asked for is installed even if it was there.
+        assert_eq!(look(&[], &["moon", "funcs", "loader"]), ("moon".to_string(), 2));
+        // The launcher put these, so there is nothing to tell.
+        assert_eq!(look(&[PACK], &["cleo", "loader"]), ("funcs moon".to_string(), 0));
+        let cleo: (&str, &[&str], &str) = ("cleo", &["CLEO.asi"], "");
+        assert_eq!(look(&[cleo], &["cleo"]), ("loader funcs moon".to_string(), 0));
     }
 
     #[test]
