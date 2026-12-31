@@ -219,6 +219,16 @@ impl Mods {
         listed.chain(others).collect()
     }
 
+    /// The last mod that was uploaded goes first. A new version does not move
+    /// it, and the ones that left the catalog stay at the end.
+    fn sort_by_upload(&self, rows: &mut [ModRow]) {
+        let uploaded = |row: &ModRow| {
+            let found = self.catalog.iter().find(|found| found.id == row.id.as_str());
+            found.map(|found| found.uploaded.as_str())
+        };
+        rows.sort_by(|a, b| uploaded(b).cmp(&uploaded(a)));
+    }
+
     /// Of the catalog, without the ones that have nothing to show.
     fn category_rows(&self, language: Language) -> Vec<ModCategory> {
         let categories = self.categories.iter().map(|category| {
@@ -420,6 +430,8 @@ impl Ui {
         let category = category.map(|category| category.id.clone()).unwrap_or_default();
         if let Some(chosen) = mods.categories.iter().find(|found| found.id == category.as_str()) {
             rows.retain(|row| chosen.mods.contains(row.id.as_str()));
+        } else {
+            mods.sort_by_upload(&mut rows);
         }
         let previous: Vec<_> = window.get_mod_categories().iter().collect();
         if previous != categories {
@@ -774,6 +786,21 @@ mod tests {
         assert_eq!(look(&[PACK], &["cleo", "loader"]), ("funcs moon".to_string(), 0));
         let cleo: (&str, &[&str], &str) = ("cleo", &["CLEO.asi"], "");
         assert_eq!(look(&[cleo], &["cleo"]), ("loader funcs moon".to_string(), 0));
+    }
+
+    #[test]
+    fn the_last_uploaded_goes_first() {
+        let mut found = mods(&[("gone", &["gone.asi"], ""), PACK]);
+        for (index, date) in ["2026-12-30", "2026-12-29", "2026-12-30", "2026-12-31", "2026-12-28"]
+            .into_iter()
+            .enumerate()
+        {
+            found.catalog[index].uploaded = date.to_string();
+        }
+        let mut rows = found.rows(Language::English);
+        found.sort_by_upload(&mut rows);
+        let ids: Vec<_> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, ["other", "cleo", "loader", "fix", "pack", "gone"]);
     }
 
     #[test]

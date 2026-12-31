@@ -54,6 +54,8 @@ pub struct Mod {
     pub package: Asset,
     /// Where the package is.
     repository: &'static str,
+    /// When its first release was published. It can be compared as text.
+    pub uploaded: String,
     cover: Option<Asset>,
 }
 
@@ -289,16 +291,22 @@ struct Candidate<'a> {
     id: &'a str,
     version: &'a str,
     release: &'a Release,
+    uploaded: &'a str,
 }
 
 /// The last release of each mod.
 fn newest(releases: &[Release]) -> Vec<Candidate<'_>> {
-    let mut seen = HashSet::new();
-    let candidates = releases.iter().filter_map(|release| {
-        let (id, version) = split_tag(&release.tag_name)?;
-        seen.insert(id).then_some(Candidate { id, version, release })
-    });
-    candidates.collect()
+    let mut found: Vec<Candidate> = Vec::new();
+    for release in releases {
+        let Some((id, version)) = split_tag(&release.tag_name) else { continue };
+        let uploaded = release.published_at.as_deref().unwrap_or_default();
+        match found.iter_mut().find(|candidate| candidate.id == id) {
+            // They go from the newest to the oldest.
+            Some(candidate) => candidate.uploaded = uploaded,
+            None => found.push(Candidate { id, version, release, uploaded }),
+        }
+    }
+    found
 }
 
 impl Candidate<'_> {
@@ -328,6 +336,7 @@ impl Candidate<'_> {
             info,
             package,
             repository,
+            uploaded: self.uploaded.to_string(),
             cover: self.release.asset(is_image).cloned(),
         })
     }
@@ -381,6 +390,7 @@ impl Mod {
             info: Info::parse(info.as_bytes()).unwrap(),
             package: Asset::default(),
             repository: github::MODS,
+            uploaded: String::new(),
             cover: None,
         }
     }
@@ -478,6 +488,7 @@ mod tests {
             },
             package: Asset::default(),
             repository: github::MODS,
+            uploaded: String::new(),
             cover: None,
         }
     }
@@ -513,10 +524,17 @@ mod tests {
 
     #[test]
     fn only_the_last_release_of_each_mod_counts() {
-        let release = |tag: &str| Release { tag_name: tag.to_string(), ..Default::default() };
-        let releases = ["cleo-5.0", "moonloader-0.26", "cleo-4.4", "v1"].map(release);
-        let found: Vec<_> = newest(&releases).iter().map(|c| (c.id, c.version)).collect();
-        assert_eq!(found, [("cleo", "5.0"), ("moonloader", "0.26")]);
+        let release = |(tag, date): (&str, &str)| Release {
+            tag_name: tag.to_string(),
+            published_at: Some(date.to_string()),
+            ..Default::default()
+        };
+        let releases =
+            [("cleo-5.0", "4"), ("moonloader-0.26", "3"), ("cleo-4.4", "2"), ("v1", "1")];
+        let releases = releases.map(release);
+        let found = newest(&releases);
+        let found: Vec<_> = found.iter().map(|c| (c.id, c.version, c.uploaded)).collect();
+        assert_eq!(found, [("cleo", "5.0", "2"), ("moonloader", "0.26", "3")]);
     }
 
     #[test]
