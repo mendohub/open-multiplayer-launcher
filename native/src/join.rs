@@ -247,7 +247,6 @@ impl Ui {
                 omp_client: true,
                 language: Language::from_code(&state.store.data.language),
                 skip_loading: state.store.data.skip_loading_screen,
-                dx11: state.store.data.dx11_to_load(),
             };
             (server.addr.is_none().then(|| server.host.clone()), launch)
         };
@@ -382,7 +381,6 @@ pub fn launch_direct(direct: args::Direct, settings: &store::Data) -> Result<(),
             omp_client: direct.omp_client,
             language,
             skip_loading: settings.skip_loading_screen,
-            dx11: settings.dx11_to_load(),
         };
         game::launch(&launch, &|_| ()).map(drop).map_err(Failure::Launch)
     });

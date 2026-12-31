@@ -7,7 +7,6 @@ mod components;
 mod connection;
 mod constants;
 mod corners;
-mod dx11;
 mod errors;
 mod favorites;
 mod files;
@@ -912,7 +911,6 @@ fn main() -> Result<(), slint::PlatformError> {
     connect_dialogs(&window, &ui);
     join::connect(&window, &ui);
     settings::connect(&window, &ui);
-    dx11::connect(&window, &ui);
     profiles::connect(&window, &ui);
     components::connect(&window, &ui);
     mods::connect(&window, &ui);

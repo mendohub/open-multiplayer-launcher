@@ -17,7 +17,7 @@ use crate::errors::*;
 use crate::files::ClientFiles;
 use crate::inject::Patch;
 use crate::texts::Language;
-use crate::{dx11, inject, omp_client};
+use crate::{inject, omp_client};
 
 /// Compatibility settings of Windows for the programs that are opened.
 const COMPATIBILITY_VARIABLE: &str = "__COMPAT_LAYER";
@@ -78,8 +78,6 @@ pub struct Launch {
     pub language: Language,
     /// Start without the loading screen of the game.
     pub skip_loading: bool,
-    /// SHA-256 of ModernCore, to load it too.
-    pub dx11: Option<String>,
 }
 
 pub fn has_game(dir: &Path) -> bool {
@@ -203,18 +201,14 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     if !launch.password.is_empty() {
         command.args(["-z", &launch.password]);
     }
-
-    let dx11 = launch
-        .dx11
-        .as_deref()
-        .and_then(|sha256| dx11::plugin(&launch.data_dir, &launch.game_dir, sha256));
-    if dx11.is_some() {
+    if has_moderncore(&launch.game_dir) {
         command.env(
             COMPATIBILITY_VARIABLE,
             with_real_screen_size(std::env::var_os(COMPATIBILITY_VARIABLE)),
         );
     }
-    let mut game = inject::start(&mut command, &samp, dx11.as_deref())?;
+
+    let mut game = inject::start(&mut command, &samp)?;
     if launch.skip_loading {
         for patch in &NO_LOADING_SCREEN {
             if let Err(error) = inject::apply(&game, patch) {
@@ -229,9 +223,20 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     Ok(game)
 }
 
-/// ModernCore closes the game when Windows scales the screen, unless the game
-/// is told the real size of it. This only lasts while the game is open, and
-/// what the user chose in the properties of the game is kept.
+/// ModernCore is in one of the folders of the game where plugins are loaded.
+/// Each version of its file has a different end in the name.
+fn has_moderncore(game_dir: &Path) -> bool {
+    ["", "scripts", "plugins"].iter().any(|folder| {
+        let files = std::fs::read_dir(game_dir.join(folder)).into_iter().flatten().flatten();
+        files
+            .map(|file| file.file_name().to_string_lossy().to_lowercase())
+            .any(|name| name.starts_with("moderncore") && name.ends_with(".asi"))
+    })
+}
+
+/// That mod closes the game when Windows scales the screen, unless the game is
+/// told the real size of it. This only lasts while the game is open, and what
+/// the user chose in the properties of the game is kept.
 fn with_real_screen_size(current: Option<OsString>) -> OsString {
     let mut settings = current.unwrap_or_default();
     if !settings.is_empty() {
@@ -323,6 +328,21 @@ mod tests {
         data.extend((0..0x456000).map(code));
         data[CODE + 0x347483 - 0x1000] = version;
         data
+    }
+
+    #[test]
+    fn finds_moderncore() {
+        let dir = std::env::temp_dir().join(format!("omp-launcher-core-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("scripts")).unwrap();
+        std::fs::write(dir.join("ModernCore.ini"), "").unwrap();
+        assert!(!has_moderncore(&dir));
+        let plugin = dir.join("scripts").join("ModernCore(tg @softik_inquisitor).ASI");
+        std::fs::write(plugin, "").unwrap();
+        assert!(has_moderncore(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!has_moderncore(&dir));
+        assert_eq!(with_real_screen_size(None), "HIGHDPIAWARE");
+        assert_eq!(with_real_screen_size(Some("WIN7RTM".into())), "WIN7RTM HIGHDPIAWARE");
     }
 
     #[test]

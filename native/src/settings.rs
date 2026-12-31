@@ -170,7 +170,6 @@ impl Ui {
         window.set_skip_loading(data.skip_loading_screen);
         window.set_auto_update(data.auto_update_launcher);
         window.set_auto_mods(data.auto_update_mods);
-        self.show_dx11(window);
     }
 
     /// An empty text removes the previous error.

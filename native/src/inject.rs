@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use log::{info, warn};
+use log::info;
 use windows_sys::Win32::Foundation::{HANDLE, HMODULE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -38,8 +38,8 @@ const LOAD_TIMEOUT_MS: u32 = 30_000;
 /// Opens the game with `dll` loaded before any of its code runs, like SA-MP
 /// itself does. Loading it while Windows is still preparing the game closes it
 /// with some compatibility settings, like the one that turns off the fullscreen
-/// optimizations. `plugin` goes after it, and the game works without it.
-pub fn start(command: &mut Command, dll: &Path, plugin: Option<&Path>) -> Result<Child> {
+/// optimizations.
+pub fn start(command: &mut Command, dll: &Path) -> Result<Child> {
     let mut game = command.creation_flags(CREATE_SUSPENDED).spawn().map_err(|error| match error
         .raw_os_error()
     {
@@ -61,12 +61,6 @@ pub fn start(command: &mut Command, dll: &Path, plugin: Option<&Path>) -> Result
     // SAFETY: the name is a valid string, and kernel32 is never unloaded.
     let kernel32 = unsafe { GetModuleHandleW(windows_sys::core::w!("kernel32.dll")) };
     let loaded = load_library(&game, kernel32, dll);
-    if let (Ok(()), Some(plugin)) = (&loaded, plugin) {
-        match load_library(&game, kernel32, plugin) {
-            Ok(()) => info!("Loaded {}", plugin.display()),
-            Err(error) => warn!("Could not load {}: {error}", plugin.display()),
-        }
-    }
     // SAFETY: the handle is open, with the right to resume the thread.
     if unsafe { ResumeThread(main_thread.0) } == u32::MAX {
         let error = last_error("resume the game");

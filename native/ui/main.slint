@@ -539,9 +539,6 @@ export component MainWindow inherits Window {
     in-out property <string> model-cache;
     in property <bool> links-enabled;
     in property <bool> skip-loading;
-    in property <bool> dx11;
-    // It is being downloaded.
-    in property <bool> dx11-busy;
     in property <bool> auto-update;
     in property <bool> auto-mods;
     in property <int> language;
@@ -611,7 +608,6 @@ export component MainWindow inherits Window {
     callback import-favorites;
     callback toggle-links;
     callback toggle-skip-loading;
-    callback toggle-dx11;
     callback toggle-auto-update;
     callback toggle-auto-mods;
     callback visible-changed(int, int);
@@ -1517,8 +1513,6 @@ export component MainWindow inherits Window {
         model-cache <=> root.model-cache;
         links-enabled: root.links-enabled;
         skip-loading: root.skip-loading;
-        dx11: root.dx11;
-        dx11-busy: root.dx11-busy;
         auto-update: root.auto-update;
         auto-mods: root.auto-mods;
         language: root.language;
@@ -1537,7 +1531,6 @@ export component MainWindow inherits Window {
         import-favorites => { root.import-favorites(); }
         toggle-links => { root.toggle-links(); }
         toggle-skip-loading => { root.toggle-skip-loading(); }
-        toggle-dx11 => { root.toggle-dx11(); }
         toggle-auto-update => { root.toggle-auto-update(); }
         toggle-auto-mods => { root.toggle-auto-mods(); }
     }
