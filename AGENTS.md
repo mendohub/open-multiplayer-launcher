@@ -18,7 +18,7 @@ The launcher is a single native executable, portable and without an installer or
 
 Known main areas:
 
-- `native/src/main.rs`: state, server list and window. Every other module has a comment at the top that says what it does: `join`, `game`, `inject` and `files` start the game; `net` has the public list and the queries; `store` saves the settings; `profiles` has the copies of the game and `samp` installs SA-MP in them; `github` reads the releases of this fork, `updates` replaces the launcher, and `catalog`, `packages` and `mods` have the mods; `dx11` downloads ModernRender, which draws the game with Direct3D 11, and gives it to the game; `settings`, `favorites`, `filter`, `links` and `args` are the rest of the features.
+- `native/src/main.rs`: state, server list and window. Every other module has a comment at the top that says what it does: `join`, `game`, `inject` and `files` start the game; `net` has the public list and the queries; `store` saves the settings; `profiles` has the copies of the game and `samp` installs SA-MP in them; `github` reads the releases of this fork, `updates` replaces the launcher, and `catalog`, `packages` and `mods` have the mods; `dx11` downloads ModernCore, which draws the game with Direct3D 11, and gives it to the game; `settings`, `favorites`, `filter`, `links` and `args` are the rest of the features.
 - `native/src/texts.rs`: texts in every language.
 - `native/ui/`: interface (`main.slint`, `dialogs.slint`, `common.slint`), icons and fonts.
 - `native/vendor/i-slint-renderer-software`: copy of the Slint renderer with patches marked `samp-launcher patch`. Keep its licenses, and update it together with Slint.

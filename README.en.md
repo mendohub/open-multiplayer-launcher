@@ -256,10 +256,10 @@ Every mod shows its cover, its information and the compatible SA-MP versions, an
 
 Skip the loading screen of the game, draw it with DirectX 11, or let the launcher and the mods update on their own. The four options are off by default.
 
-**DirectX 11 (experimental)** uses [ModernRender](https://github.com/mendohub/ModernRender) to draw the game with DirectX 11 for more FPS, without telemetry. The launcher downloads it when you turn the option on, checks its SHA-256 and loads it from its own folder, without adding anything to the one of the game. It needs a graphics card that supports DirectX 11 and a 1.0 US `gta_sa.exe`. Its settings are in the game, with `/mr menu`.
+**DirectX 11 (experimental)** uses [ModernCore](https://github.com/mendohub/ModernCore) to draw the game with DirectX 11 for more FPS, without telemetry. The launcher downloads it when you turn the option on, checks its SHA-256 and loads it from its own folder, without adding anything to the one of the game. It needs a graphics card that supports DirectX 11 and a 1.0 US `gta_sa.exe`. Its settings are in the game, with `/mc menu`.
 
 > [!WARNING]
-> ModernRender changes how the game works inside. Some servers could kick or punish you for using it: check their rules before turning it on.
+> ModernCore changes how the game works inside. Some servers could kick or punish you for using it: check their rules before turning it on.
 
 <div align="center">
 <img src="./docs/images/en/settings.png" alt="Settings, Features section" width="850">
@@ -307,7 +307,7 @@ It looks for a new version of the launcher when it opens, and of the mods when y
 <summary><b>Does it modify the game?</b></summary>
 <br>
 
-Only when you install SA-MP or a mod. The option to skip the loading screen works in memory while the game starts, without changing any file. ModernRender only works in memory too.
+Only when you install SA-MP or a mod. The option to skip the loading screen works in memory while the game starts, without changing any file. ModernCore only works in memory too.
 
 The launcher adjusts a copy of `omp-client.dll` on your computer before loading it: it has no in-game launcher (F9), its settings are in the pause menu, and its loading screen, which could be left black, is fixed. The details are in `native/src/omp_client.rs`.
 
@@ -372,7 +372,7 @@ To publish a version of the launcher or a mod, read [docs/publicar.md](./docs/pu
 - The original code is by the [open.mp](https://github.com/openmultiplayer) team, and its history is in the [original repository](https://github.com/openmultiplayer/launcher).
 - It is distributed under [`LICENSE`](./LICENSE): MPL-2.0 with additional conditions about the trademark. Do not rename or rebrand the launcher without written permission from open.mp, and keep the copyright, license and attribution notices.
 - The font is [Montserrat](https://github.com/JulietaUla/Montserrat), under the [SIL Open Font License](./native/ui/fonts/OFL.txt).
-- [ModernRender](https://github.com/mendohub/ModernRender) is not inside the launcher: it is downloaded on its own and has its own license, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), which does not allow commercial use. Its code, license and credits are in its repository.
+- [ModernCore](https://github.com/mendohub/ModernCore) is not inside the launcher: it is downloaded on its own and has its own license, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), which does not allow commercial use. Its code, license and credits are in its repository.
 
 ### Made with Slint
 

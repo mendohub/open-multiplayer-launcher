@@ -6,7 +6,7 @@ El launcher lee los releases de tres repositorios, escritos en `native/src/githu
 |---|---|
 | `mendohub/open-multiplayer-launcher` | Versiones del launcher |
 | `mendohub/open-multiplayer-launcher-mods` | Mods |
-| `mendohub/ModernRender` | ModernRender, que dibuja el juego con DirectX 11 |
+| `mendohub/ModernCore` | ModernCore, que dibuja el juego con DirectX 11 |
 
 **Los tres tienen que ser públicos.** GitHub no muestra los releases de un repositorio privado, y el launcher se comporta como si no hubiera ninguno. Nunca se lee nada de los repositorios de open.mp.
 
@@ -23,14 +23,14 @@ En todos se ignoran los borradores (*draft*) y los marcados como *pre-release*: 
 
 Se ofrece a quien tenga un número menor. Si olvidas el paso 1, quien ya tenga ese mismo archivo no volverá a recibirlo.
 
-## Una versión de ModernRender
+## Una versión de ModernCore
 
-El launcher descarga el archivo `ModernRender.asi` del último release, y lo busca de nuevo cada vez que alguien activa la opción.
+El launcher descarga el archivo `ModernCore.asi` del último release, y lo busca de nuevo cada vez que alguien activa la opción.
 
 1. Comprueba que el código no abre ninguna conexión de red, y actualiza en su `README.md` la lista de cambios.
 2. Haz commit de todo y ejecuta su `build.bat`: el commit queda escrito en el archivo, y la licencia pide publicar justo ese código.
-3. Prueba `build/ModernRender.asi` entrando al juego, también con la pantalla escalada (125 %) y en una copia del juego que nunca se haya abierto.
-4. Crea un release y adjunta `build/ModernRender.asi`, sin cambiarle el nombre.
+3. Prueba `build/ModernCore.asi` entrando al juego, también con la pantalla escalada (125 %) y en una copia del juego que nunca se haya abierto.
+4. Crea un release y adjunta `build/ModernCore.asi`, sin cambiarle el nombre.
 
 Su licencia (CC BY-NC-SA 4.0) no permite el uso comercial: con ella, el launcher no puede cobrar nada. También obliga a conservar su archivo `LICENSE` y los avisos de copyright del código.
 

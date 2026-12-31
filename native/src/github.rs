@@ -1,5 +1,5 @@
 //! The releases of this fork in GitHub: the ones of the launcher and the ones
-//! of the mods and ModernRender. Those of open.mp are never read: they are of another launcher.
+//! of the mods and ModernCore. Those of open.mp are never read: they are of another launcher.
 
 use std::path::Path;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use crate::{files, net};
 pub const LAUNCHER: &str = "mendohub/open-multiplayer-launcher";
 pub const MODS: &str = "mendohub/open-multiplayer-launcher-mods";
 /// The plugin that draws the game with Direct3D 11, with its code.
-pub const DX11: &str = "mendohub/ModernRender";
+pub const DX11: &str = "mendohub/ModernCore";
 
 /// Only when building a launcher to test, which reads them from there.
 const TEST_SERVER: Option<&str> = option_env!("OMP_LAUNCHER_TEST_SERVER");

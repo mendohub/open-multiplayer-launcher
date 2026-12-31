@@ -1,4 +1,4 @@
-//! ModernRender, an optional plugin that draws the game with Direct3D 11. It is
+//! ModernCore, an optional plugin that draws the game with Direct3D 11. It is
 //! loaded from the folder of the launcher: nothing is added to the one of the
 //! game.
 
@@ -16,7 +16,11 @@ use crate::errors::*;
 use crate::files::{self, ClientFiles};
 use crate::{github, with_ui, MainWindow, Notice, Ui};
 
-const FILE_NAME: &str = "ModernRender.asi";
+const FILE_NAME: &str = "ModernCore.asi";
+const SETTINGS_NAME: &str = "ModernCore.ini";
+/// The ones it had up to the version 0.2.0 of the launcher.
+const OLD_FILE_NAME: &str = "ModernRender.asi";
+const OLD_SETTINGS_NAME: &str = "ModernRender.ini";
 /// How the files of the plugins that do the same start. Two of them cannot be
 /// loaded in the same game.
 const SAME_KIND: [&str; 2] = ["modernrender", "moderncore"];
@@ -34,13 +38,47 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     window.on_toggle_dx11(move || handler.toggle_dx11());
 }
 
+/// The folder of the plugin, which had another name in the version 0.2.0: what
+/// was there still works, so nobody has to turn the option on again.
+fn folder(data_dir: &Path) -> PathBuf {
+    let files = ClientFiles::new(data_dir);
+    let (dir, old) = (files.dx11(), files.old_dx11());
+    if old.is_dir() && !dir.exists() {
+        let moved = std::fs::rename(&old, &dir)
+            .and_then(|()| std::fs::rename(dir.join(OLD_FILE_NAME), dir.join(FILE_NAME)));
+        if let Err(error) = moved {
+            warn!("Could not move {}: {error}", old.display());
+        }
+    }
+    dir
+}
+
+/// The settings that the user had with the previous name of the plugin.
+fn bring_settings(dir: &Path) {
+    let (old, new) = (dir.join(OLD_SETTINGS_NAME), dir.join(SETTINGS_NAME));
+    if !old.is_file() || new.exists() {
+        return;
+    }
+    let result = std::fs::read_to_string(&old).and_then(|settings| {
+        let settings = settings
+            .replace("ModernRender", "ModernCore")
+            .replace("ChatCommand=mr\r\n", "ChatCommand=mc\r\n")
+            .replace("/mr", "/mc");
+        std::fs::write(&new, settings)?;
+        std::fs::remove_file(&old)
+    });
+    if let Err(error) = result {
+        warn!("Could not bring the settings of the plugin: {error}");
+    }
+}
+
 /// The plugin to load in the game of that folder, once checked.
 pub fn plugin(data_dir: &Path, game_dir: &Path, sha256: &str) -> Option<PathBuf> {
     if has_own_copy(game_dir) {
         info!("The game already has a plugin for Direct3D 11");
         return None;
     }
-    let file = ClientFiles::new(data_dir).dx11().join(FILE_NAME);
+    let file = folder(data_dir).join(FILE_NAME);
     if files::sha256_of(&file).is_ok_and(|found| found == sha256) {
         return Some(file);
     }
@@ -63,7 +101,8 @@ fn install(data_dir: &Path, current: &str) -> std::result::Result<String, Failur
     if !is_supported() {
         return Err(Failure::Unsupported);
     }
-    let file = ClientFiles::new(data_dir).dx11().join(FILE_NAME);
+    let dir = folder(data_dir);
+    let file = dir.join(FILE_NAME);
     let is_there = |sha256: &str| files::sha256_of(&file).is_ok_and(|found| found == sha256);
     let download = || {
         let release = github::latest(github::DX11)?;
@@ -76,6 +115,7 @@ fn install(data_dir: &Path, current: &str) -> std::result::Result<String, Failur
         if !is_there(sha256) {
             asset.download(github::DX11, &file, &|_| ())?;
         }
+        bring_settings(&dir);
         Ok(sha256.to_string())
     };
     download().or_else(|error| {
@@ -211,7 +251,7 @@ impl Ui {
     /// Its file may have been deleted.
     pub fn show_dx11(&self, window: &MainWindow) {
         let state = self.state.borrow();
-        let file = ClientFiles::new(&state.store.dir).dx11().join(FILE_NAME);
+        let file = folder(&state.store.dir).join(FILE_NAME);
         window.set_dx11(state.store.data.dx11 && file.is_file());
     }
 }
@@ -237,10 +277,40 @@ mod tests {
 
         // The one that the user already has goes first.
         std::fs::write(dir.join(FILE_NAME), "abc").unwrap();
-        std::fs::write(game.join("ModernRender.ini"), "").unwrap();
+        std::fs::write(game.join(SETTINGS_NAME), "").unwrap();
         assert!(plugin(&root, &game, sha256).is_some());
         std::fs::write(game.join("scripts").join("ModernCore(1).ASI"), "").unwrap();
         assert_eq!(plugin(&root, &game, sha256), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn keeps_what_had_the_previous_name() {
+        let root = std::env::temp_dir().join(format!("omp-launcher-old-{}", std::process::id()));
+        let game = root.join("game");
+        let old = ClientFiles::new(&root).old_dx11();
+        std::fs::create_dir_all(old.join("cache")).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(old.join(OLD_FILE_NAME), "abc").unwrap();
+        let settings = "\u{feff}; ModernRender (/mr)\r\n[ModernRender]\r\nVSync=1\r\n\
+                        ChatCommand=mr\r\nLanguage=en\r\n";
+        std::fs::write(old.join(OLD_SETTINGS_NAME), settings).unwrap();
+
+        let sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let dir = ClientFiles::new(&root).dx11();
+        assert_eq!(plugin(&root, &game, sha256), Some(dir.join(FILE_NAME)));
+        assert!(!old.exists() && dir.join("cache").is_dir());
+        // They are for the version that has the new name.
+        assert!(dir.join(OLD_SETTINGS_NAME).is_file());
+        bring_settings(&dir);
+        let expected = "\u{feff}; ModernCore (/mc)\r\n[ModernCore]\r\nVSync=1\r\n\
+                        ChatCommand=mc\r\nLanguage=en\r\n";
+        assert_eq!(std::fs::read_to_string(dir.join(SETTINGS_NAME)).unwrap(), expected);
+        assert!(!dir.join(OLD_SETTINGS_NAME).exists());
+        // The new ones are not replaced.
+        std::fs::write(dir.join(OLD_SETTINGS_NAME), "old").unwrap();
+        bring_settings(&dir);
+        assert_eq!(std::fs::read_to_string(dir.join(SETTINGS_NAME)).unwrap(), expected);
         std::fs::remove_dir_all(root).unwrap();
     }
 

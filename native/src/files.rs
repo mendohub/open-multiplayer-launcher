@@ -79,8 +79,13 @@ impl ClientFiles {
         self.root.join("mods")
     }
 
-    /// Where ModernRender goes, along with its settings and its log.
+    /// Where ModernCore goes, along with its settings and its log.
     pub fn dx11(&self) -> PathBuf {
+        self.root.join("moderncore")
+    }
+
+    /// Where it was up to the version 0.2.0, with its previous name.
+    pub fn old_dx11(&self) -> PathBuf {
         self.root.join("modernrender")
     }
 

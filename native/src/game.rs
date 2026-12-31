@@ -78,7 +78,7 @@ pub struct Launch {
     pub language: Language,
     /// Start without the loading screen of the game.
     pub skip_loading: bool,
-    /// SHA-256 of ModernRender, to load it too.
+    /// SHA-256 of ModernCore, to load it too.
     pub dx11: Option<String>,
 }
 
@@ -229,7 +229,7 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     Ok(game)
 }
 
-/// ModernRender closes the game when Windows scales the screen, unless the game
+/// ModernCore closes the game when Windows scales the screen, unless the game
 /// is told the real size of it. This only lasts while the game is open, and
 /// what the user chose in the properties of the game is kept.
 fn with_real_screen_size(current: Option<OsString>) -> OsString {
