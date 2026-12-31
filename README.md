@@ -21,7 +21,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Esta es una versión modificada, hecha por mendo4fun, y no una versión oficial de open.mp.** Parte del [launcher de open.mp](https://github.com/openmultiplayer/launcher) y conserva su nombre, sus logos y sus iconos porque su [licencia](./LICENSE) solo permite distribuir versiones modificadas de esa manera. No está afiliada al equipo original ni cuenta con su respaldo.
+> **Esta es una versión modificada y no una versión oficial de open.mp.** Parte del [launcher de open.mp](https://github.com/openmultiplayer/launcher) y conserva su nombre, sus logos y sus iconos porque su [licencia](./LICENSE) solo permite distribuir versiones modificadas de esa manera. No está afiliada al equipo original ni cuenta con su respaldo.
 
 ## Funciones
 
@@ -64,12 +64,12 @@ Avisa si hay versiones nuevas, pero no actualiza nada sin preguntar. Sin telemet
 
 Además:
 
-- **Mientras juegas** espera como un icono junto al reloj, sin usar la red, y vuelve cuando cierras el juego. Si el juego se queda colgado al cerrarse, lo termina.
-- **Si el juego se cierra por un error**, te dice qué archivo falló y de qué mod es. En Ajustes > Diagnóstico revisa lo que suele causar problemas y prepara un informe para pedir ayuda.
+- **Mientras juegas** se minimiza en la barra de tareas, sin usar recursos, y vuelve cuando cierras el juego. Si el juego se queda colgado al cerrarse, finaliza el proceso automáticamente.
+- **Si el juego se cierra por un error**, te dice qué archivo falló y de qué mod es. En "Ajustes" > "Diagnóstico" revisa lo que suele causar problemas y prepara un informe para pedir soporte.
 - **Ajustes de SA-MP** sin escribir comandos: límite de FPS, líneas y tamaño del chat, hora de los mensajes y más.
 - **Capturas y chats** a mano, con un buscador para todos los chats y la opción de borrar uno o todos. Si quieres, guarda el de cada partida.
-- **Tiempo jugado** en cada servidor. Solo se guarda en tu PC.
-- **Enlaces** `samp://` y `omp://`, si los activas en Ajustes > Avanzado.
+- **Tiempo jugado** en cada servidor.
+- **Enlaces** `samp://` y `omp://`, si los activas en "Ajustes" > "Avanzado".
 - **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.
 - **Tres idiomas:** español, inglés y portugués.
 
@@ -86,20 +86,7 @@ Así quedan más memoria y más procesador libres para el juego:
 | **Procesador** con la lista abierta | 1,4 % | **0,1 %** | 10 veces menos |
 | **Procesador** minimizado | 0,5 % | **0 %** | |
 | **Procesos** | 7 | **1** | |
-| **Ejecutable** | 8,9 MB, y necesita WebView2 | 13 MB, sin nada más | |
-
-<details>
-<summary><b>¿Cómo se midió?</b></summary>
-<br>
-
-- **Cuándo y dónde:** el 29 de diciembre de 2026, en Windows 11 con un Ryzen 3 3200G. En otra PC los valores cambian.
-- **Versiones:** el ejecutable oficial 1.8.0 de open.mp y la versión 0.1.0 de este launcher.
-- **Condiciones:** los dos con la lista completa de servidores, sin ninguno elegido y con la ventana de 1000 × 700. Tras 15 segundos de espera se midieron durante 16 segundos, y 10 más minimizados.
-- **Valores:** el promedio de tres pruebas de cada uno, alternadas. Suman todos sus procesos, incluidos los de WebView2.
-- **Memoria:** el espacio de trabajo privado, lo que el Administrador de tareas muestra como «Memoria». La reservada fue de 441 MB en el original y de 12 MB en este.
-- **Procesador:** sobre el total de los cuatro núcleos.
-
-</details>
+| **Ejecutable** | 8,9 MB, y usa WebView2 | 13 MB, sin nada más | |
 
 ## Descarga e instalación
 
@@ -108,7 +95,7 @@ Hay dos formas de usar el launcher. Son el mismo programa: elige una.
 | | Portable | Instalador |
 |---|---|---|
 | **Archivo** | `omp-launcher.exe` | `omp-launcher-VERSIÓN.msi` |
-| **Para quién** | Quieres un solo archivo, llevarlo en un USB o no instalar nada | Quieres accesos directos y desinstalarlo desde Windows |
+| **Para quién** | Quieres un solo archivo, o no instalar nada | Quieres accesos directos y desinstalarlo desde Windows |
 | **Dónde queda** | En la carpeta que elijas | En `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher` |
 | **Permisos de administrador** | No | No |
 
@@ -123,7 +110,7 @@ Los dos están en [**Releases**](https://github.com/mendohub/open-multiplayer-la
 3. En **Perfiles**, elige la carpeta de tu GTA San Andreas. Si no tiene SA-MP, usa **Instalar SA-MP**.
 4. Elige un servidor y conéctate.
 
-Para moverlo, ciérralo y mueve la carpeta entera. Para quitarlo, desactiva los enlaces en Ajustes > Avanzado, si los activaste, y borra la carpeta. Para empezar de cero sin quitarlo, usa «Borrar todos los datos» en el mismo lugar: tus juegos no se tocan.
+Para moverlo, ciérralo y mueve la carpeta entera. Para quitarlo, desactiva los enlaces en "Ajustes" > "Avanzado", si los activaste, y borra la carpeta. Para empezar de cero sin quitarlo, usa «Borrar todos los datos» en el mismo lugar: tus juegos no se tocan.
 
 ### Instalador
 
@@ -131,16 +118,16 @@ Para moverlo, ciérralo y mueve la carpeta entera. Para quitarlo, desactiva los 
 2. Abre el launcher desde el escritorio o el menú Inicio.
 3. Sigue los pasos 3 y 4 del portable.
 
-Para quitarlo, ve a Configuración > Aplicaciones de Windows. Se conserva `omp-launcher.json`, con tus ajustes y favoritos, por si lo vuelves a instalar.
+Para quitarlo, ve a "Configuración" > "Aplicaciones" de Windows. Se conserva `omp-launcher.json`, con tus ajustes y favoritos, por si lo vuelves a instalar.
 
 ### Recomendaciones para evitar conflictos
 
-- **No uses el portable y el instalado a la vez.** Cada uno tiene sus ajustes y sus favoritos, y si uno está abierto, al abrir el otro aparece el primero.
+- **No uses el portable y el instalador a la vez.** Cada uno tiene sus ajustes y sus favoritos, y si uno está abierto, al abrir el otro aparece el primero.
 - **No pongas el portable** en `Archivos de programa`, en una carpeta sincronizada (OneDrive, Google Drive) ni dentro de la carpeta del juego.
 - **Pon el juego fuera de `Archivos de programa`**, por ejemplo en `C:\Juegos`. Así no hacen falta permisos de administrador para jugar ni para instalar mods.
 - **Si ya usas el launcher original de open.mp**, puedes conservarlo. Este copia sus ajustes y favoritos la primera vez, sin modificarlos. Cierra uno antes de abrir el otro. Los enlaces `samp://` los abre el último launcher que los registró.
-- **Antes de instalar mods**, haz una copia de la carpeta del juego. Si ya tiene mods puestos a mano, es mejor crear otro perfil con una copia limpia.
-- **Si el juego no abre**, mira en Perfiles > Componentes si falta DirectX o Visual C++. El launcher los puede instalar.
+- **Antes de instalar mods**, haz una copia de la carpeta del juego. Si ya tiene mods puestos a mano, es mejor crear otro perfil con una copia limpia o clonar alguno que ya tengas.
+- **Si el juego no abre**, mira en "Perfiles" > "Componentes" si falta DirectX o Visual C++. El launcher los puede instalar.
 
 ### Si Windows o el antivirus lo bloquean
 
@@ -152,7 +139,7 @@ Puede pasar por dos motivos. El launcher **no tiene firma digital**, que es de p
 Get-FileHash .\omp-launcher.exe
 ```
 
-El resultado tiene que ser igual al SHA-256 que muestra el [release](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) junto a ese archivo, sin importar las mayúsculas. **Si no coincide, bórralo**, no le hagas una exclusión y descárgalo de nuevo.
+El resultado tiene que ser igual al SHA-256 que muestra el [release](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) junto a ese archivo, sin importar las mayúsculas. **Si no coincide, bórralo** y descárgalo de nuevo desde este repositorio.
 
 **2. Según lo que veas:**
 
