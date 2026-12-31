@@ -312,7 +312,7 @@ export component ProfilesView inherits Rectangle {
         height: 30px;
         text: root.lacks-components ? App.texts.components-missing : App.texts.components;
         text-color: root.lacks-components ? #f5a04a : Theme.text;
-        icon: root.lacks-components ? @image-url("icons/warning.svg") : @image-url("");
+        icon: root.lacks-components ? @image-url("icons/warning.svg") : @image-url("icons/components.svg");
         clicked => { root.open-components(); }
     }
 
