@@ -282,7 +282,8 @@ fn load_mods(dir: &Path) -> Result<Vec<Mod>> {
     Ok(mods)
 }
 
-/// The packs go first, and the rest by name.
+/// The packs go first, and the rest by name. It is the order of the ones that
+/// were uploaded at the same time.
 fn sort(mods: &mut [Mod]) {
     mods.sort_by_key(|found| (!found.info.pack, found.info.name.to_lowercase()));
 }

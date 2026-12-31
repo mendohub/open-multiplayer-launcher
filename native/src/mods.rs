@@ -430,9 +430,8 @@ impl Ui {
         let category = category.map(|category| category.id.clone()).unwrap_or_default();
         if let Some(chosen) = mods.categories.iter().find(|found| found.id == category.as_str()) {
             rows.retain(|row| chosen.mods.contains(row.id.as_str()));
-        } else {
-            mods.sort_by_upload(&mut rows);
         }
+        mods.sort_by_upload(&mut rows);
         let previous: Vec<_> = window.get_mod_categories().iter().collect();
         if previous != categories {
             window.set_mod_categories(Rc::new(VecModel::from(categories)).into());
