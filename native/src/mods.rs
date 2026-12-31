@@ -260,6 +260,8 @@ fn format_size(bytes: u64, language: Language) -> String {
 
 pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     let handler = ui.clone();
+    window.on_ask_mod(move |row, uninstalls| handler.ask_mod(row, uninstalls));
+    let handler = ui.clone();
     window.on_install_mod(move |id| handler.install_mod(&id));
     let handler = ui.clone();
     window.on_accept_mods_notice(move || handler.accept_mods_notice());
@@ -521,6 +523,29 @@ impl Ui {
         self.blocked_by_game()
     }
 
+    /// Nothing is changed until the user has seen in which profile.
+    fn ask_mod(&self, row: ModRow, uninstalls: bool) {
+        if self.mods_blocked() || (uninstalls && self.is_mod_needed(&row.id)) {
+            return;
+        }
+        let Some(window) = self.window.upgrade() else { return };
+        window.set_asked_mod(row);
+        window.set_asked_uninstall(uninstalls);
+        window.set_dialog(Dialog::ModAction);
+    }
+
+    /// Tells which ones need it.
+    fn is_mod_needed(&self, id: &str) -> bool {
+        let users = self.state.borrow().mods.users_of(id).join(", ");
+        if users.is_empty() {
+            return false;
+        }
+        self.show_toast(Notice::Warning, |texts| {
+            slint::format!("{} {users}", texts.error_mod_needed)
+        });
+        true
+    }
+
     /// Installs, repairs or updates it, along with what it needs and is missing.
     fn install_mod(&self, id: &str) {
         if self.mods_blocked() {
@@ -633,18 +658,10 @@ impl Ui {
     }
 
     fn uninstall_mod(&self, id: &str) {
-        if self.mods_blocked() {
+        if self.mods_blocked() || self.is_mod_needed(id) {
             return;
         }
-        let (game_dir, users) = {
-            let mods = &self.state.borrow().mods;
-            (mods.game.dir.clone(), mods.users_of(id).join(", "))
-        };
-        if !users.is_empty() {
-            return self.show_toast(Notice::Warning, |texts| {
-                slint::format!("{} {users}", texts.error_mod_needed)
-            });
-        }
+        let game_dir = self.state.borrow().mods.game.dir.clone();
         self.start_mods(id);
         let id = id.to_string();
         std::thread::spawn(move || {

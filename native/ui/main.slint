@@ -3,14 +3,14 @@ import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
 import { App, Choice, Column, ComponentRow, Components, Connection, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModCategory, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, Selected, ServerRow, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 import { AddWindow, FilterWindow, JoinWindow, LinkWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
-import { ModsNoticeWindow, ModsView, ModWindow } from "mods.slint";
+import { ModActionWindow, ModsNoticeWindow, ModsView, ModWindow } from "mods.slint";
 import { ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
 export { App, Choice, Column, ComponentRow, Components, Connection, Entry, Install, Join, JoinAction, ModCategory, ModRow, ModsStatus, ModState, ProfileRow, Selected, ServerRow, Texts, Update }
 
 export enum Notice { done, removed, warning }
 
-export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, mods-notice, update }
+export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, mod-action, mods-notice, update }
 
 component SortHeader inherits Rectangle {
     in property <image> icon;
@@ -534,6 +534,9 @@ export component MainWindow inherits Window {
     in-out property <ModsStatus> mods-status;
     // The one of the window that tells everything about it.
     in-out property <ModRow> shown-mod;
+    // The one to install or uninstall.
+    in-out property <ModRow> asked-mod;
+    in-out property <bool> asked-uninstall;
     // It is shown before installing the first one.
     in-out property <bool> mods-notice-asks;
     in-out property <Update> update;
@@ -592,6 +595,7 @@ export component MainWindow inherits Window {
     callback install-component(string);
     callback install-components;
     callback find-driver;
+    callback ask-mod(ModRow, bool);
     callback install-mod(string);
     callback accept-mods-notice;
     callback uninstall-mod(string);
@@ -1386,8 +1390,7 @@ export component MainWindow inherits Window {
         mods: root.mods;
         categories: root.mod-categories;
         status: root.mods-status;
-        install(id) => { root.install-mod(id); }
-        uninstall(id) => { root.uninstall-mod(id); }
+        ask(mod, uninstalls) => { root.ask-mod(mod, uninstalls); }
         show(mod) => { root.show-mod(mod); }
         retry => { root.retry-mods(); }
         choose-category(id) => { root.choose-mod-category(id); }
@@ -1498,6 +1501,28 @@ export component MainWindow inherits Window {
         height: root.height;
         mod: root.shown-mod;
         close => { root.dialog = Dialog.none; }
+    }
+
+    if root.dialog == Dialog.mod-action: ModActionWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        mod: root.asked-mod;
+        uninstalls: root.asked-uninstall;
+        status: root.mods-status;
+        close => { root.dialog = Dialog.none; }
+        proceed => {
+            if (root.asked-uninstall) {
+                root.uninstall-mod(root.asked-mod.id);
+            } else {
+                root.install-mod(root.asked-mod.id);
+            }
+        }
+        change-profile => {
+            root.tab = 4;
+            root.tab-changed(4);
+        }
     }
 
     if root.dialog == Dialog.mods-notice: ModsNoticeWindow {

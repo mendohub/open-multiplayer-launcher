@@ -44,6 +44,16 @@ component Badge inherits Rectangle {
     }
 }
 
+global Actions {
+    // What the main button of a mod does.
+    pure public function name(mod: ModRow) -> string {
+        if (mod.state == ModState.outdated || mod.state == ModState.other-samp) {
+            return App.texts.update;
+        }
+        return mod.installed-version != "" ? App.texts.repair : App.texts.install;
+    }
+}
+
 component ModCard inherits Rectangle {
     in property <ModRow> mod;
     in property <ModsStatus> status;
@@ -56,26 +66,6 @@ component ModCard inherits Rectangle {
     private property <bool> is-current: root.status.busy && root.status.current == root.mod.id;
     private property <bool> enabled: root.status.has-game && !root.status.busy;
     private property <bool> has-files: root.mod.installed-version != "";
-    // The second click is the one that does it.
-    private property <bool> confirm-install;
-    private property <bool> confirm-uninstall;
-
-    // Whatever was asked, it was about another state.
-    private property <ModState> state: root.mod.state;
-    changed state => {
-        root.confirm-install = false;
-        root.confirm-uninstall = false;
-    }
-
-    function start-install() {
-        root.confirm-uninstall = false;
-        if (root.mod.incompatible && !root.confirm-install) {
-            root.confirm-install = true;
-        } else {
-            root.confirm-install = false;
-            root.install();
-        }
-    }
 
     border-radius: 6px;
     border-width: 1px;
@@ -196,28 +186,16 @@ component ModCard inherits Rectangle {
                 progress: root.status.progress;
                 working: root.has-files ? App.texts.mod-working : App.texts.installing;
                 text: root.mod.state == ModState.included ? App.texts.mod-included-in + " " + root.mod.pack
-                    : root.confirm-install ? App.texts.mod-install-anyway
-                    : root.mod.state == ModState.outdated || root.mod.state == ModState.other-samp ? App.texts.update
-                    : root.has-files ? App.texts.repair
-                    : App.texts.install;
-                clicked => { root.start-install(); }
+                    : Actions.name(root.mod);
+                clicked => { root.install(); }
             }
 
             if root.has-files: TextButton {
                 horizontal-stretch: 1;
                 preferred-width: 0;
                 enabled: root.enabled;
-                danger: root.confirm-uninstall;
-                text: root.confirm-uninstall ? App.texts.uninstall-confirm : App.texts.uninstall;
-                clicked => {
-                    root.confirm-install = false;
-                    if (root.confirm-uninstall) {
-                        root.confirm-uninstall = false;
-                        root.uninstall();
-                    } else {
-                        root.confirm-uninstall = true;
-                    }
-                }
+                text: App.texts.uninstall;
+                clicked => { root.uninstall(); }
             }
 
             if root.mod.state != ModState.unlisted: IconBox {
@@ -277,8 +255,8 @@ export component ModsView inherits Rectangle {
     in property <[ModRow]> mods;
     in property <[ModCategory]> categories;
     in property <ModsStatus> status;
-    callback install(string);
-    callback uninstall(string);
+    // Whether it is to uninstall it.
+    callback ask(ModRow, bool);
     callback show(ModRow);
     callback retry;
     // Empty for all the mods.
@@ -395,8 +373,8 @@ export component ModsView inherits Rectangle {
             cover-height: root.cover-height;
             mod: entry;
             status: root.status;
-            install => { root.install(entry.id); }
-            uninstall => { root.uninstall(entry.id); }
+            install => { root.ask(entry, false); }
+            uninstall => { root.ask(entry, true); }
             show => { root.show(entry); }
         }
     }
@@ -420,6 +398,79 @@ export component ModsView inherits Rectangle {
         width: max(160px, self.preferred-width);
         text: App.texts.retry;
         clicked => { root.retry(); }
+    }
+}
+
+// Before changing anything: it tells the profile where it is going to be done.
+export component ModActionWindow inherits Modal {
+    in property <ModRow> mod;
+    in property <bool> uninstalls;
+    in property <ModsStatus> status;
+    callback proceed;
+    callback change-profile;
+
+    private property <string> action: root.uninstalls ? App.texts.uninstall : Actions.name(root.mod);
+
+    function start() {
+        root.close();
+        root.proceed();
+    }
+
+    box-width: 460px;
+    title: root.action + " " + root.mod.name;
+    accepted => {
+        if (!root.uninstalls) {
+            root.start();
+        }
+    }
+
+    Fact {
+        icon: @image-url("icons/profiles.svg");
+        name: App.texts.mod-profile;
+        value: root.status.profile + "  ·  SA-MP " + (root.status.samp == "" ? "-" : root.status.samp);
+    }
+
+    if root.mod.incompatible && !root.uninstalls: Label {
+        min-width: 0;
+        text: App.texts.mod-incompatible;
+        color: #f5a04a;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    Label {
+        min-width: 0;
+        text: App.texts.mod-profile-hint;
+        color: Theme.placeholder;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        TextButton {
+            horizontal-stretch: 1;
+            text: App.texts.cancel;
+            clicked => { root.close(); }
+        }
+
+        TextButton {
+            horizontal-stretch: 1;
+            text: App.texts.change-profile;
+            clicked => {
+                root.close();
+                root.change-profile();
+            }
+        }
+
+        TextButton {
+            horizontal-stretch: 1;
+            text: root.action;
+            main: !root.uninstalls;
+            danger: root.uninstalls;
+            clicked => { root.start(); }
+        }
     }
 }
 
@@ -509,7 +560,7 @@ export component ModsNoticeWindow inherits Modal {
         TextButton {
             horizontal-stretch: 1;
             preferred-width: 140px;
-            text: root.asks ? App.texts.notice-cancel : App.texts.notice-close;
+            text: root.asks ? App.texts.cancel : App.texts.notice-close;
             clicked => { root.close(); }
         }
 
