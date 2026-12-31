@@ -1,6 +1,6 @@
 [package]
 name = "omp-launcher"
-version = "0.2.0"
+version = "0.1.0"
 edition = "2021"
 publish = false
 description = "Portable SA-MP and open.mp launcher"
