@@ -237,7 +237,7 @@ With another antivirus the steps are different, but the idea is the same: check 
 
 ### Profiles
 
-Keep a copy of the game for each purpose and switch between them with a button. The launcher also checks whether Windows is missing something that the game, SA-MP or the mods need (DirectX 9, Visual C++ or the graphics driver), and installs DirectX and Visual C++.
+Keep a copy of the game for each purpose and switch between them with a button. To sort them, press and hold one and drag it; favorite servers are sorted the same way. The launcher also checks whether Windows is missing something that the game, SA-MP or the mods need (DirectX 9, Visual C++ or the graphics driver), and installs DirectX and Visual C++.
 
 <div align="center">
 <img src="./docs/images/en/profiles.png" alt="Profiles tab, with three copies of the game" width="850">

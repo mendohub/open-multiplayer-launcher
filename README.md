@@ -237,7 +237,7 @@ Con otro antivirus los pasos cambian, pero la idea es la misma: comprobar el SHA
 
 ### Perfiles
 
-Ten una copia del juego para cada cosa y cambia de una a otra con un botón. El launcher también revisa si a Windows le falta algo que necesiten el juego, SA-MP o los mods (DirectX 9, Visual C++ o el controlador gráfico), e instala DirectX y Visual C++.
+Ten una copia del juego para cada cosa y cambia de una a otra con un botón. Para ordenarlas, mantén presionada una y arrástrala; los servidores favoritos se ordenan igual. El launcher también revisa si a Windows le falta algo que necesiten el juego, SA-MP o los mods (DirectX 9, Visual C++ o el controlador gráfico), e instala DirectX y Visual C++.
 
 <div align="center">
 <img src="./docs/images/es/profiles.png" alt="Pestaña Perfiles, con tres copias del juego" width="850">

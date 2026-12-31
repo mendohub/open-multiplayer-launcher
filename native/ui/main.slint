@@ -51,6 +51,10 @@ component SortHeader inherits Rectangle {
 component Row inherits Rectangle {
     in property <ServerRow> server;
     in property <bool> selected;
+    // For when something over it gets the mouse.
+    in property <bool> hovered: touch.has-hover;
+    // It follows the mouse.
+    in property <bool> lifted;
     callback clicked;
     callback double-clicked;
     // Position in the window.
@@ -68,6 +72,8 @@ component Row inherits Rectangle {
         width: root.width - 4px;
         height: Theme.box;
         border-radius: Theme.radius;
+        border-width: root.lifted ? 1px : 0px;
+        border-color: Theme.accent;
         background: Theme.input;
     }
 
@@ -84,7 +90,7 @@ component Row inherits Rectangle {
         width: root.width - self.x - 4px;
         height: Theme.box;
         border-radius: Theme.radius;
-        background: root.selected ? transparent : touch.has-hover ? Theme.row : Theme.row.with-alpha(root.offline ? 0.2 : 0.5);
+        background: root.selected ? transparent : root.hovered ? Theme.row : Theme.row.with-alpha(root.offline ? 0.2 : 0.5);
 
         Image {
             x: 7px;
@@ -584,6 +590,7 @@ export component MainWindow inherits Window {
     callback play-address(string);
     callback open-settings;
     callback use-profile(int);
+    callback move-profile(int, int);
     callback edit-profile(int);
     callback browse-profile;
     callback save-profile;
@@ -657,6 +664,23 @@ export component MainWindow inherits Window {
     private property <length> menu-x;
     private property <length> menu-y;
     private property <bool> can-move: root.tab == 2 && root.sort-direction == 0;
+    // The favorite that is being moved, or -1, and the row where it would go.
+    private property <int> drag-row: -1;
+    private property <int> drag-target;
+    private property <int> dragged: root.can-move && root.drag-row < root.servers.length ? root.drag-row : -1;
+    private property <int> hovered-row: -1;
+
+    // How much a row leaves its place while another one is moved: they make
+    // room for it.
+    pure function row-shift(index: int) -> length {
+        if (root.dragged < 0) {
+            return 0px;
+        }
+        if (index > root.dragged && index <= root.drag-target) {
+            return -Theme.row-height;
+        }
+        return index < root.dragged && index >= root.drag-target ? Theme.row-height : 0px;
+    }
     private property <length> menu-width: max(
         max(add-text.preferred-width, remove-text.preferred-width),
         copy-text-width.preferred-width) + 53px;
@@ -1129,18 +1153,134 @@ export component MainWindow inherits Window {
                     changed content-y => { root.notify-visible(); }
                     changed height => { root.notify-visible(); }
 
-                    for server[i] in root.servers: Row {
-                        server: server;
-                        selected: i == root.selected-index;
-                        clicked => { root.select(i); }
+                    for server[i] in root.servers: Rectangle {
+                        height: Theme.row-height;
+
+                        row := Row {
+                            y: root.row-shift(i);
+                            visible: i != root.dragged;
+                            server: server;
+                            selected: i == root.selected-index;
+                            clicked => { root.select(i); }
+                            double-clicked => {
+                                root.select(i);
+                                root.open-join();
+                            }
+                            menu(x, y) => {
+                                root.select(i);
+                                root.open-menu(x, y);
+                            }
+                            animate y { duration: root.dragged >= 0 ? 120ms : 0ms; easing: ease-out; }
+
+                            states [
+                                covered when root.can-move: {
+                                    row.hovered: i == root.hovered-row;
+                                }
+                            ]
+                        }
+                    }
+                }
+
+                // Over the favorites, as a row that is scrolled out of the list
+                // would lose the mouse.
+                if root.can-move: Rectangle {
+                    x: list.x;
+                    y: list.y;
+                    width: list.width;
+                    height: list.height;
+                    clip: true;
+
+                    hold := TouchArea {
+                        property <int> pointed: self.row-at(self.mouse-y);
+                        // Whether this press has already been held for long enough.
+                        property <bool> held;
+                        property <length> grab-y;
+                        property <length> drag-y: self.mouse-y - self.grab-y;
+
+                        pure function row-at(y: length) -> int {
+                            return y - list.content-y < root.servers.length * Theme.row-height
+                                ? floor((y - list.content-y) / Theme.row-height) : -1;
+                        }
+
+                        function lift(row: int) {
+                            self.held = true;
+                            if (row >= 0) {
+                                self.grab-y = self.pressed-y - list.content-y - row * Theme.row-height;
+                                root.drag-row = row;
+                            }
+                        }
+
+                        // It is only selected now, as that makes the list shorter.
+                        function release(row: int, step: int) {
+                            root.drag-row = -1;
+                            root.select(row);
+                            if (step != 0) {
+                                root.move-favorite(step);
+                            }
+                        }
+
+                        mouse-cursor: root.dragged >= 0 ? move : default;
+                        clicked => {
+                            if (!self.held && self.pointed >= 0 && self.pointed == self.row-at(self.pressed-y)) {
+                                root.select(self.pointed);
+                            }
+                        }
                         double-clicked => {
-                            root.select(i);
-                            root.open-join();
+                            if (!self.held && self.pointed >= 0) {
+                                root.select(self.pointed);
+                                root.open-join();
+                            }
                         }
-                        menu(x, y) => {
-                            root.select(i);
-                            root.open-menu(x, y);
+                        pointer-event(event) => {
+                            if (event.kind == PointerEventKind.down) {
+                                self.held = false;
+                                if (event.button == PointerEventButton.right && self.pointed >= 0) {
+                                    root.select(self.pointed);
+                                    root.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                }
+                            } else if (event.kind == PointerEventKind.up && root.dragged >= 0) {
+                                self.release(root.dragged, root.drag-target - root.dragged);
+                            } else if (event.kind == PointerEventKind.cancel || event.kind == PointerEventKind.up) {
+                                root.drag-row = -1;
+                            }
                         }
+                    }
+
+                    Timer {
+                        interval: Theme.hold-time;
+                        running: hold.pressed && !hold.held && root.servers.length > 1;
+                        triggered => { hold.lift(hold.row-at(hold.pressed-y)); }
+                    }
+
+                    // Near an edge, the list moves too.
+                    Timer {
+                        interval: 16ms;
+                        running: root.dragged >= 0 && list.content-height > list.height
+                            && (hold.mouse-y < 25px || hold.mouse-y > list.height - 25px);
+                        triggered => {
+                            list.content-y = clamp(list.content-y + (hold.mouse-y < 25px ? 6px : -6px),
+                                list.height - list.content-height, 0px);
+                        }
+                    }
+
+                    if root.dragged >= 0: Row {
+                        y: hold.drag-y;
+                        server: root.servers[root.dragged];
+                        selected: true;
+                        lifted: true;
+                    }
+
+                    // The place under the middle of the row.
+                    property <int> target: clamp(
+                        floor((hold.drag-y - list.content-y) / Theme.row-height + 0.5), 0, root.servers.length - 1);
+                    changed target => { root.drag-target = self.target; }
+
+                    property <int> hovered: hold.has-hover && root.dragged < 0 ? hold.pointed : -1;
+                    changed hovered => { root.hovered-row = self.hovered; }
+
+                    init => {
+                        root.drag-row = -1;
+                        root.hovered-row = -1;
                     }
                 }
 
@@ -1377,6 +1517,7 @@ export component MainWindow inherits Window {
         profiles: root.profiles;
         lacks-components: root.components.lacks-essential;
         use(index) => { root.use-profile(index); }
+        reorder(from, to) => { root.move-profile(from, to); }
         install(index) => { root.open-install(index); }
         edit(index) => { root.edit-profile(index); }
         open-components => { root.open-components(); }

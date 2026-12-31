@@ -49,6 +49,13 @@ impl Data {
         self.game_dir = self.profiles[index].game_dir.clone();
     }
 
+    fn move_profile(&mut self, from: usize, to: usize) {
+        if from < self.profiles.len() && to < self.profiles.len() {
+            let profile = self.profiles.remove(from);
+            self.profiles.insert(to, profile);
+        }
+    }
+
     fn remove_profile(&mut self, index: usize) {
         let was_active = self.active_profile() == Some(index);
         self.profiles.remove(index);
@@ -132,6 +139,13 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
         handler.profiles_changed();
         handler
             .show_toast(Notice::Done, |texts| slint::format!("{} {name}", texts.done_profile_used));
+    });
+    let handler = ui.clone();
+    window.on_move_profile(move |from, to| {
+        let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else { return };
+        handler.state.borrow_mut().store.data.move_profile(from, to);
+        handler.refresh_profiles();
+        handler.save_later();
     });
     let handler = ui.clone();
     window.on_remove_profile(move || {
@@ -454,6 +468,13 @@ mod tests {
         assert_eq!((data.profiles[0].name.as_str(), data.active_profile()), ("GTA Lite", Some(1)));
         data.use_game_dir(Path::new(r"C:\no-existe\GTA Lite"));
         assert_eq!((data.profiles.len(), data.active_profile()), (2, Some(0)));
+
+        // It is still the same one after moving them.
+        data.move_profile(0, 1);
+        assert_eq!((data.profiles[0].name.as_str(), data.active_profile()), ("GTA HD", Some(1)));
+        data.move_profile(1, 0);
+        data.move_profile(0, 2);
+        assert_eq!((data.profiles[0].name.as_str(), data.active_profile()), ("GTA Lite", Some(0)));
 
         data.remove_profile(0);
         assert_eq!((data.profiles[0].name.as_str(), data.active_profile()), ("GTA HD", Some(0)));

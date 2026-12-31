@@ -632,7 +632,9 @@ impl Ui {
             };
             let position = |index: &usize| favorites.iter().position(|favorite| favorite == index);
             let (Some(a), Some(b)) = (position(selected), position(neighbor)) else { return };
-            favorites.swap(a, b);
+            // Before the neighbor when it goes up, and after it when it goes down.
+            let moved = favorites.remove(a);
+            favorites.insert(b, moved);
         }
         self.refresh_rows();
         self.save_later();

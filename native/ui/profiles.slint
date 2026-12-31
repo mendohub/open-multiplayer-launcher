@@ -3,6 +3,8 @@ import { App, ComponentRow, Components, ErrorBox, Fact, Field, Icon, Install, In
 
 component ProfileCard inherits Rectangle {
     in property <ProfileRow> profile;
+    // It follows the mouse.
+    in property <bool> lifted;
     callback use;
     callback install;
     callback edit;
@@ -11,7 +13,7 @@ component ProfileCard inherits Rectangle {
 
     border-radius: 6px;
     border-width: 1px;
-    border-color: root.profile.active ? Theme.green : Theme.border;
+    border-color: root.lifted ? Theme.accent : root.profile.active ? Theme.green : Theme.border;
     background: Theme.item;
 
     VerticalLayout {
@@ -203,6 +205,25 @@ export component ProfilesView inherits Rectangle {
     // -1 to create one.
     callback edit(int);
     callback open-components;
+    // From a position to another one.
+    callback reorder(int, int);
+
+    // The one that is being moved, or -1.
+    private property <int> dragged: -1;
+    // Whether this press has already been held for long enough.
+    private property <bool> held;
+    // Of the mouse in the visible part of the list, and in the card.
+    private property <length> pointer-x;
+    private property <length> pointer-y;
+    private property <length> grab-x;
+    private property <length> grab-y;
+    private property <length> drag-x: root.pointer-x - root.grab-x;
+    private property <length> drag-y: root.pointer-y - list.content-y - root.grab-y;
+    // The place under the middle of the card.
+    private property <int> target: clamp(
+        max(floor((root.drag-y + root.card-height / 2) / (root.card-height + root.gap)), 0) * root.columns
+        + clamp(floor((root.drag-x + root.card-width / 2) / (root.card-width + root.gap)), 0, root.columns - 1),
+        0, root.profiles.length - 1);
 
     private property <int> columns: root.width < 1400px ? 2 : 3;
     private property <length> gap: 12px;
@@ -218,6 +239,41 @@ export component ProfilesView inherits Rectangle {
 
     pure function card-y(index: int) -> length {
         return floor(index / root.columns) * (root.card-height + root.gap);
+    }
+
+    // Where it is seen while another one is moved: they make room for it.
+    pure function place(index: int) -> int {
+        if (root.dragged < 0) {
+            return index;
+        }
+        if (index == root.dragged) {
+            return root.target;
+        }
+        if (index > root.dragged && index <= root.target) {
+            return index - 1;
+        }
+        return index < root.dragged && index >= root.target ? index + 1 : index;
+    }
+
+    function lift(index: int, x: length, y: length) {
+        if (index < root.profiles.length) {
+            root.grab-x = x - root.card-x(index);
+            root.grab-y = y - root.card-y(index);
+            root.dragged = index;
+        }
+    }
+
+    function release() {
+        if (root.dragged >= 0) {
+            root.release-at(root.dragged, root.target);
+        }
+    }
+
+    function release-at(from: int, to: int) {
+        root.dragged = -1;
+        if (from != to) {
+            root.reorder(from, to);
+        }
     }
 
     background: Theme.background;
@@ -257,9 +313,58 @@ export component ProfilesView inherits Rectangle {
         content-width: self.width;
         content-height: root.cards-height;
 
+        // Under the cards, so their buttons get the mouse first.
+        hold := TouchArea {
+            function follow() {
+                root.pointer-x = self.mouse-x;
+                root.pointer-y = self.mouse-y + list.content-y;
+            }
+
+            function lift() {
+                root.held = true;
+                if (mod(self.pressed-x, root.card-width + root.gap) < root.card-width
+                    && mod(self.pressed-y, root.card-height + root.gap) < root.card-height) {
+                    root.lift(floor(self.pressed-y / (root.card-height + root.gap)) * root.columns
+                        + floor(self.pressed-x / (root.card-width + root.gap)), self.pressed-x, self.pressed-y);
+                }
+            }
+
+            mouse-cursor: root.dragged >= 0 ? move : default;
+            moved => { self.follow(); }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    root.held = false;
+                    self.follow();
+                } else if (event.kind == PointerEventKind.up) {
+                    root.release();
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.dragged = -1;
+                }
+            }
+        }
+
+        Timer {
+            interval: Theme.hold-time;
+            running: hold.pressed && !root.held && root.profiles.length > 1;
+            triggered => { hold.lift(); }
+        }
+
+        // Near an edge, the list moves too.
+        Timer {
+            interval: 16ms;
+            running: root.dragged >= 0 && root.cards-height > list.height
+                && (root.pointer-y < 40px || root.pointer-y > list.height - 40px);
+            triggered => {
+                list.content-y = clamp(list.content-y + (root.pointer-y < 40px ? 8px : -8px),
+                    list.height - root.cards-height, 0px);
+            }
+        }
+
         for profile[i] in root.profiles: ProfileCard {
-            x: root.card-x(i);
-            y: root.card-y(i);
+            x: root.card-x(root.place(i));
+            y: root.card-y(root.place(i));
+            visible: i != root.dragged;
+            animate x, y { duration: root.dragged >= 0 ? 120ms : 0ms; easing: ease-out; }
             width: root.card-width;
             height: root.card-height;
             profile: profile;
@@ -275,6 +380,15 @@ export component ProfilesView inherits Rectangle {
             height: root.card-height;
             hint: root.profiles.length == 0 ? App.texts.profiles-empty : App.texts.add-profile-hint;
             clicked => { root.edit(-1); }
+        }
+
+        if root.dragged >= 0: ProfileCard {
+            x: root.drag-x;
+            y: root.drag-y;
+            width: root.card-width;
+            height: root.card-height;
+            profile: root.profiles[root.dragged];
+            lifted: true;
         }
     }
 
