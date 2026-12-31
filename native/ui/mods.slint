@@ -285,6 +285,7 @@ export component ModsView inherits Rectangle {
     callback choose-category(string);
     callback run-as-admin;
     callback covers-resized(length, length);
+    callback show-notice;
 
     private property <int> columns: root.width < 1400px ? 3 : root.width < 1800px ? 4 : 5;
     private property <length> gap: 12px;
@@ -322,11 +323,22 @@ export component ModsView inherits Rectangle {
         color: root.status.has-game ? Theme.placeholder : #f5a04a;
     }
 
+    notice := TextButton {
+        x: parent.width - self.width - 13px;
+        // In the line of the categories, or above when there are none.
+        y: root.categories.length > 0 ? categories.y : 11px;
+        width: self.preferred-width;
+        height: 30px;
+        text: App.texts.notice;
+        icon: @image-url("icons/warning.svg");
+        clicked => { root.show-notice(); }
+    }
+
     // They take as many lines as they need.
     categories := FlexboxLayout {
         x: 13px;
         y: 48px;
-        width: parent.width - 26px;
+        width: parent.width - 26px - notice.width - 8px;
         height: root.categories.length > 0 ? self.preferred-height : 0px;
         spacing: 8px;
 
@@ -408,6 +420,109 @@ export component ModsView inherits Rectangle {
         width: max(160px, self.preferred-width);
         text: App.texts.retry;
         clicked => { root.retry(); }
+    }
+}
+
+component NoticePoint inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> main;
+
+    height: label.preferred-height + 18px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.main ? #f5a04a : Theme.border;
+
+    Icon {
+        x: 12px;
+        source: root.icon;
+        size: 16px;
+        color: root.main ? #f5a04a : Theme.placeholder;
+    }
+
+    label := Label {
+        x: 40px;
+        width: parent.width - self.x - 12px;
+        text: root.text;
+        font-size: 13.5px;
+        font-weight: root.main ? 600 : 500;
+        wrap: word-wrap;
+    }
+}
+
+// What may happen with the mods. It asks before installing the first one.
+export component ModsNoticeWindow inherits Modal {
+    in property <bool> asks;
+    callback accept;
+
+    box-width: 560px;
+    box-max-width: 560px;
+    title: App.texts.notice-title;
+    // A key is not enough to accept it.
+    accepted => {
+        if (!root.asks) {
+            root.close();
+        }
+    }
+
+    Label {
+        min-width: 0;
+        text: App.texts.notice-start;
+        font-size: 13.5px;
+        wrap: word-wrap;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/check.svg");
+        text: App.texts.notice-review;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/info.svg");
+        text: App.texts.notice-fails;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/folder.svg");
+        text: App.texts.notice-files;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/internet.svg");
+        text: App.texts.notice-servers;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/nickname.svg");
+        text: App.texts.notice-authors;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/warning.svg");
+        text: App.texts.notice-risk;
+        main: true;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        TextButton {
+            horizontal-stretch: 1;
+            preferred-width: 140px;
+            text: root.asks ? App.texts.notice-cancel : App.texts.notice-close;
+            clicked => { root.close(); }
+        }
+
+        if root.asks: TextButton {
+            horizontal-stretch: 1;
+            preferred-width: 140px;
+            text: App.texts.notice-accept;
+            main: true;
+            clicked => {
+                root.close();
+                root.accept();
+            }
+        }
     }
 }
 

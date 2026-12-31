@@ -63,6 +63,8 @@ pub struct Data {
     pub auto_update_launcher: bool,
     /// Of the active profile.
     pub auto_update_mods: bool,
+    /// The notice that is shown before installing the first mod.
+    pub accepted_mods_notice: bool,
     pub recent_nicknames: Vec<String>,
     pub favorites: Vec<SavedServer>,
     pub recently_joined: Vec<SavedServer>,

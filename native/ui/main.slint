@@ -3,14 +3,14 @@ import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
 import { App, Choice, Column, ComponentRow, Components, Connection, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModCategory, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, Selected, ServerRow, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 import { AddWindow, FilterWindow, JoinWindow, LinkWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
-import { ModsView, ModWindow } from "mods.slint";
+import { ModsNoticeWindow, ModsView, ModWindow } from "mods.slint";
 import { ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
 export { App, Choice, Column, ComponentRow, Components, Connection, Entry, Install, Join, JoinAction, ModCategory, ModRow, ModsStatus, ModState, ProfileRow, Selected, ServerRow, Texts, Update }
 
 export enum Notice { done, removed, warning }
 
-export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, update }
+export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, mods-notice, update }
 
 component SortHeader inherits Rectangle {
     in property <image> icon;
@@ -534,6 +534,8 @@ export component MainWindow inherits Window {
     in-out property <ModsStatus> mods-status;
     // The one of the window that tells everything about it.
     in-out property <ModRow> shown-mod;
+    // It is shown before installing the first one.
+    in-out property <bool> mods-notice-asks;
     in-out property <Update> update;
     in-out property <string> custom-exe;
     in-out property <string> model-cache;
@@ -591,6 +593,7 @@ export component MainWindow inherits Window {
     callback install-components;
     callback find-driver;
     callback install-mod(string);
+    callback accept-mods-notice;
     callback uninstall-mod(string);
     callback show-mod(ModRow);
     callback retry-mods;
@@ -1390,6 +1393,10 @@ export component MainWindow inherits Window {
         choose-category(id) => { root.choose-mod-category(id); }
         run-as-admin => { root.restart-as-admin(); }
         covers-resized(width, height) => { root.covers-resized(width, height); }
+        show-notice => {
+            root.mods-notice-asks = false;
+            root.dialog = Dialog.mods-notice;
+        }
     }
 
     if root.join-open: JoinWindow {
@@ -1491,6 +1498,16 @@ export component MainWindow inherits Window {
         height: root.height;
         mod: root.shown-mod;
         close => { root.dialog = Dialog.none; }
+    }
+
+    if root.dialog == Dialog.mods-notice: ModsNoticeWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        asks: root.mods-notice-asks;
+        close => { root.dialog = Dialog.none; }
+        accept => { root.accept-mods-notice(); }
     }
 
     if root.dialog == Dialog.update: UpdateWindow {

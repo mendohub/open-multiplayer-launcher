@@ -42,6 +42,8 @@ pub struct Mods {
     cover_size: (u32, u32),
     /// Only the last covers that were asked for are used.
     covers_request: u32,
+    /// The one to install if the notice is accepted.
+    waiting: String,
     /// Automatic updates that were already tried.
     tried: HashSet<String>,
 }
@@ -259,6 +261,8 @@ fn format_size(bytes: u64, language: Language) -> String {
 pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     let handler = ui.clone();
     window.on_install_mod(move |id| handler.install_mod(&id));
+    let handler = ui.clone();
+    window.on_accept_mods_notice(move || handler.accept_mods_notice());
     let handler = ui.clone();
     window.on_uninstall_mod(move |id| handler.uninstall_mod(&id));
     let handler = ui.clone();
@@ -531,6 +535,13 @@ impl Ui {
             }
             (mods.plan(id), mods.game.samp)
         };
+        if !self.state.borrow().store.data.accepted_mods_notice {
+            let Some(window) = self.window.upgrade() else { return };
+            self.state.borrow_mut().mods.waiting = id.to_string();
+            window.set_mods_notice_asks(true);
+            window.set_dialog(Dialog::ModsNotice);
+            return;
+        }
         match wanted {
             Ok((wanted, _)) if wanted.iter().any(|m| m.info.variant_for(samp).is_none()) => {
                 self.show_mods_error(false, |texts| texts.mod_unavailable);
@@ -543,6 +554,17 @@ impl Ui {
                 });
             }
         }
+    }
+
+    /// Only asked once: the notice can be read again from the tab.
+    fn accept_mods_notice(&self) {
+        let id = {
+            let state = &mut *self.state.borrow_mut();
+            state.store.data.accepted_mods_notice = true;
+            state.store.save();
+            std::mem::take(&mut state.mods.waiting)
+        };
+        self.install_mod(&id);
     }
 
     fn update_mods_if_wanted(&self) {
