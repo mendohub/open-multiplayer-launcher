@@ -70,6 +70,8 @@ pub struct Data {
     pub custom_exe: String,
     /// Empty to use the one of Windows.
     pub language: String,
+    /// The `code` of one of `Theme.all`, in the interface.
+    pub theme: String,
     pub hide_side_lists: bool,
     /// The links open this launcher, so they have to follow it when it moves.
     pub open_links: bool,

@@ -11,6 +11,7 @@ The best model is always something alike that already exists. Each recipe names 
 - [Add an option to the right-click menu](#add-an-option-to-the-right-click-menu)
 - [Add an icon](#add-an-icon)
 - [Change a color or a size](#change-a-color-or-a-size)
+- [Add a theme](#add-a-theme)
 - [Add a tab](#add-a-tab)
 - [Do something slow without blocking](#do-something-slow-without-blocking)
 - [Ask something to the internet](#ask-something-to-the-internet)
@@ -100,7 +101,14 @@ The icon of the program is `icon.ico`. Windows keeps showing the old one for som
 
 ## Change a color or a size
 
-In `Theme`, in `ui/common.slint`. Search for who uses it before changing it (`rg "Theme.accent" ui`): it changes everywhere.
+In `Theme`, in `ui/common.slint`. Search for who uses it before changing it (`rg "Theme.accent" ui`): it changes everywhere. The ones that change with the theme are in `Theme.all`, once for each.
+
+## Add a theme
+
+1. In `ui/common.slint`, one more in `Theme.all`. Its `code` is saved in the settings of the user: never change it later.
+2. Its name, like `theme-blue`: [add a text](#change-or-add-a-text).
+3. The cards of the settings are in rows of four. With more than two rows, change the height in `ui/dialogs.slint`, next to `ThemeCard`.
+4. `cargo test --target i686-pc-windows-msvc --test themes` checks that it can be read.
 
 ## Add a tab
 

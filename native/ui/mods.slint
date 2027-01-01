@@ -6,7 +6,7 @@ component Badge inherits Rectangle {
 
     private property <bool> fine: root.state == ModState.installed || root.state == ModState.included || root.state == ModState.unlisted;
     private property <bool> off: root.state == ModState.disabled;
-    private property <color> tone: root.off ? #A09EAC : root.fine ? #7af1aa : root.state == ModState.outdated ? Theme.accent : #f5a04a;
+    private property <color> tone: root.off ? Theme.off : root.fine ? Theme.good : root.state == ModState.outdated ? Theme.accent : Theme.warning;
 
     width: content.preferred-width;
     height: 24px;
@@ -124,7 +124,7 @@ component ModCard inherits Rectangle {
                 background: Theme.background;
                 icon: @image-url("icons/power.svg");
                 icon-size: 14px;
-                icon-color: root.is-off ? #A09EAC : #7af1aa;
+                icon-color: root.is-off ? Theme.off : Theme.good;
                 tip: root.is-off ? App.texts.enable : App.texts.disable;
                 clickable: root.enabled;
                 clicked => {
@@ -187,7 +187,7 @@ component ModCard inherits Rectangle {
                 Icon {
                     source: root.mod.incompatible ? @image-url("icons/warning.svg") : @image-url("icons/name.svg");
                     size: 14px;
-                    color: root.mod.incompatible ? #f5a04a : Theme.placeholder;
+                    color: root.mod.incompatible ? Theme.warning : Theme.placeholder;
                 }
             }
 
@@ -198,7 +198,7 @@ component ModCard inherits Rectangle {
                     : "SA-MP: " + (root.mod.samp == "" ? App.texts.mod-any-samp : root.mod.samp);
                 font-size: 12.5px;
                 font-weight: 600;
-                color: root.mod.incompatible ? #f5a04a : Theme.placeholder;
+                color: root.mod.incompatible ? Theme.warning : Theme.placeholder;
             }
         }
 
@@ -330,7 +330,7 @@ export component ModsView inherits Rectangle {
         text: root.status.has-game
             ? App.texts.mods-of + " " + root.status.profile + "  ·  SA-MP " + (root.status.samp == "" ? "-" : root.status.samp)
             : App.texts.mods-no-game;
-        color: root.status.has-game ? Theme.placeholder : #f5a04a;
+        color: root.status.has-game ? Theme.placeholder : Theme.warning;
     }
 
     notice := TextButton {
@@ -479,7 +479,7 @@ export component ModActionWindow inherits Modal {
     if root.mod.incompatible && root.wanted == ModAction.install: Label {
         min-width: 0;
         text: App.texts.mod-incompatible;
-        color: #f5a04a;
+        color: Theme.warning;
         font-size: 13px;
         wrap: word-wrap;
     }
@@ -535,13 +535,13 @@ component NoticePoint inherits Rectangle {
     height: label.preferred-height + 18px;
     border-radius: Theme.radius;
     border-width: 1px;
-    border-color: root.main ? #f5a04a : Theme.border;
+    border-color: root.main ? Theme.warning : Theme.border;
 
     Icon {
         x: 12px;
         source: root.icon;
         size: 16px;
-        color: root.main ? #f5a04a : Theme.placeholder;
+        color: root.main ? Theme.warning : Theme.placeholder;
     }
 
     label := Label {
@@ -760,7 +760,7 @@ export component ModWindow inherits Modal {
         icon: root.mod.incompatible ? @image-url("icons/warning.svg") : @image-url("icons/check.svg");
         name: App.texts.mod-works-with;
         value: root.mod.samp == "" ? App.texts.mod-any-samp : root.mod.samp;
-        value-color: root.mod.incompatible ? #f5a04a : Theme.text;
+        value-color: root.mod.incompatible ? Theme.warning : Theme.text;
     }
 
     if root.mod.requires != "": Fact {
@@ -785,7 +785,7 @@ export component ModWindow inherits Modal {
     if root.mod.incompatible: Label {
         min-width: 0;
         text: root.mod.unavailable ? App.texts.mod-unavailable : App.texts.mod-incompatible;
-        color: #f5a04a;
+        color: Theme.warning;
         font-size: 13px;
         wrap: word-wrap;
     }

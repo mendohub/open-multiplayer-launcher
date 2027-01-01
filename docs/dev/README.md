@@ -42,6 +42,7 @@ Paths are from `native/`.
 |---|---|---|
 | Any text that the user reads | `src/texts.rs` | `Texts` in `ui/common.slint` |
 | Colors, sizes, buttons, fields | | `Theme` and components in `ui/common.slint` |
+| Themes | `apply_theme` in `src/main.rs` | `Theme.all` in `ui/common.slint`, `ThemeCard` in `ui/dialogs.slint` |
 | The server list: rows, tabs, search, order | `src/main.rs` | `Row` and `MainWindow` in `ui/main.slint` |
 | Where the list comes from, pings, queries | `src/net.rs` | |
 | Strange characters in the names of servers | `src/text.rs` | |

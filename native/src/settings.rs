@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use log::{info, warn};
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, SharedString};
 
 use crate::texts::Language;
 use crate::{
     favorites, game, links, logger, samp_settings, store, user_files, with_ui, App, Dialog,
-    MainWindow, Notice, Texts, Ui,
+    MainWindow, Notice, Texts, Theme, Ui,
 };
 
 const EXPORT_NAME: &str = "samp-servers.json";
@@ -24,6 +24,16 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
         handler.apply_language();
         handler.show_error(|_| SharedString::new());
         handler.show_toast(Notice::Done, |texts| texts.done_language);
+        handler.save_later();
+    });
+    let handler = ui.clone();
+    window.on_theme_selected(move |index| {
+        let Some(window) = handler.window.upgrade() else { return };
+        let themes = window.global::<Theme>().get_all();
+        let Some(colors) = themes.row_data(index as usize) else { return };
+        handler.state.borrow_mut().store.data.theme = colors.code.to_string();
+        handler.apply_theme();
+        handler.show_toast(Notice::Done, |texts| texts.done_theme);
         handler.save_later();
     });
     let handler = ui.clone();

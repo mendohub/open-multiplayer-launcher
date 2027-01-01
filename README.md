@@ -71,6 +71,7 @@ Además:
 - **Tiempo jugado** en cada servidor.
 - **Enlaces** `samp://` y `omp://`, si los activas en "Ajustes" > "Avanzado".
 - **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.
+- **Ocho temas**, oscuros y claros, en "Ajustes" > "Temas".
 - **Tres idiomas:** español, inglés y portugués.
 
 ## Rendimiento

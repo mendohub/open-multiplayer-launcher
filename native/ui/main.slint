@@ -1,13 +1,13 @@
 import { ListView } from "std-widgets.slint";
 import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
-import { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, NicknameField, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, NicknameField, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, Tab, TextButton, Texts, Theme, ThemeColors, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 import { AddWindow, CrashWindow, FilterWindow, JoinWindow, LinkWindow, ResetWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
 import { DeleteWindow, GalleryWindow } from "gallery.slint";
 import { ModActionWindow, ModsNoticeWindow, ModsView, ModWindow, OwnModWindow } from "mods.slint";
 import { CloneWindow, ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
-export { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Install, Join, JoinAction, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, ProfileRow, SampSettings, Selected, ServerRow, Shot, Texts, Update }
+export { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Install, Join, JoinAction, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, ProfileRow, SampSettings, Selected, ServerRow, Shot, Texts, Update, Theme, ThemeColors }
 
 export enum Notice { done, removed, warning }
 
@@ -66,7 +66,7 @@ component Row inherits Rectangle {
 
     height: Theme.row-height;
 
-    // Behind the whole row, the bars too. Like the search field.
+    // Behind the whole row, the bars too.
     if root.selected: Rectangle {
         x: 0;
         y: 0;
@@ -75,7 +75,7 @@ component Row inherits Rectangle {
         border-radius: Theme.radius;
         border-width: root.lifted ? 1px : 0px;
         border-color: Theme.accent;
-        background: Theme.input;
+        background: Theme.selected;
     }
 
     SignalBars {
@@ -398,7 +398,7 @@ component ConnectionPanel inherits Rectangle {
         width: 30px;
         height: 14px;
         text: label;
-        color: #6c6c6c;
+        color: Theme.faint;
         font-size: 11.5px;
         horizontal-alignment: right;
     }
@@ -602,7 +602,7 @@ export component MainWindow inherits Window {
     in property <string> toast;
     in property <Notice> toast-kind;
     private property <color> toast-tone: root.toast-kind == Notice.done ? Theme.play
-        : root.toast-kind == Notice.removed ? Theme.favorite : #f5a04a;
+        : root.toast-kind == Notice.removed ? Theme.favorite : Theme.warning;
     in-out property <bool> side-lists: true;
 
     callback drag-window;
@@ -666,6 +666,7 @@ export component MainWindow inherits Window {
     callback open-update;
     callback install-update;
     callback language-selected(int);
+    callback theme-selected(int);
     callback custom-exe-edited(string);
     callback custom-exe-finished;
     callback model-cache-finished;
@@ -894,7 +895,7 @@ export component MainWindow inherits Window {
                 Label {
                     text: root.totals;
                     font-size: 12.5px;
-                    color: #6c6c6c;
+                    color: Theme.faint;
                     horizontal-stretch: 1;
                 }
 
@@ -903,7 +904,7 @@ export component MainWindow inherits Window {
                 if root.update.version != "": Rectangle {
                     height: 26px;
                     border-radius: Theme.radius;
-                    background: update-touch.has-hover ? #37824A : Theme.green;
+                    background: update-touch.has-hover ? Theme.green-hover : Theme.green;
 
                     HorizontalLayout {
                         padding-left: 8px;
@@ -915,11 +916,12 @@ export component MainWindow inherits Window {
                             Icon {
                                 source: @image-url("icons/update.svg");
                                 size: 14px;
-                                color: Theme.text;
+                                color: Theme.on-color;
                             }
                         }
 
                         Label {
+                            color: Theme.on-color;
                             text: (root.update.ready ? App.texts.restart : App.texts.new-version) + " " + root.update.version;
                             font-size: 13px;
                             font-weight: 600;
@@ -1146,7 +1148,7 @@ export component MainWindow inherits Window {
                 width: 30px;
                 height: 30px;
                 border-width: 0px;
-                background: #6A2021;
+                background: Theme.favorite-box;
                 icon: root.selected.favorite ? @image-url("icons/fav_remove.svg") : @image-url("icons/fav_add.svg");
                 icon-size: 16px;
                 icon-color: #ffffffdd;
@@ -1934,6 +1936,7 @@ export component MainWindow inherits Window {
             root.dialog = Dialog.none;
         }
         language-selected(index) => { root.language-selected(index); }
+        theme-selected(index) => { root.theme-selected(index); }
         custom-exe-edited(text) => { root.custom-exe-edited(text); }
         custom-exe-finished => { root.custom-exe-finished(); }
         model-cache-finished => { root.model-cache-finished(); }

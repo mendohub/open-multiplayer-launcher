@@ -58,7 +58,7 @@ component ShotCard inherits Rectangle {
         background: Theme.background;
         icon: @image-url("icons/clean.svg");
         icon-size: 14px;
-        icon-color: #ff6b6b;
+        icon-color: Theme.error;
         tip: App.texts.delete-shot;
         clickable: true;
         clicked => { root.delete(); }

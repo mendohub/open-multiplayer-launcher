@@ -34,7 +34,7 @@ component ProfileCard inherits Rectangle {
                 Icon {
                     source: @image-url("icons/profiles.svg");
                     size: 28px;
-                    color: root.profile.active ? Theme.text : Theme.icon;
+                    color: root.profile.active ? Theme.on-color : Theme.icon;
                 }
             }
 
@@ -93,7 +93,7 @@ component ProfileCard inherits Rectangle {
                 icon: @image-url("icons/name.svg");
                 name: App.texts.samp-version;
                 value: root.profile.samp;
-                value-color: root.profile.has-samp ? Theme.text : #f5a04a;
+                value-color: root.profile.has-samp ? Theme.text : Theme.warning;
             }
         }
 
@@ -131,13 +131,13 @@ component ProfileCard inherits Rectangle {
                         Icon {
                             source: @image-url("icons/check.svg");
                             size: 14px;
-                            color: #7af1aa;
+                            color: Theme.good;
                         }
                     }
 
                     Label {
                         text: App.texts.in-use;
-                        color: #7af1aa;
+                        color: Theme.good;
                         font-weight: 600;
                     }
                 }
@@ -186,7 +186,7 @@ component AddCard inherits Rectangle {
                 Icon {
                     source: @image-url("icons/add.svg");
                     size: 18px;
-                    color: Theme.text;
+                    color: Theme.on-color;
                 }
             }
         }
@@ -311,7 +311,7 @@ export component ProfilesView inherits Rectangle {
         width: self.preferred-width;
         height: 30px;
         text: root.lacks-components ? App.texts.components-missing : App.texts.components;
-        text-color: root.lacks-components ? #f5a04a : Theme.text;
+        text-color: root.lacks-components ? Theme.warning : Theme.text;
         icon: root.lacks-components ? @image-url("icons/warning.svg") : @image-url("icons/components.svg");
         clicked => { root.open-components(); }
     }
@@ -470,7 +470,7 @@ export component ProfileWindow inherits Modal {
 
     if root.error != "": Label {
         text: root.error;
-        color: #ff7a70;
+        color: Theme.error;
         font-size: 13px;
         wrap: word-wrap;
     }
@@ -640,7 +640,7 @@ component VersionCard inherits Rectangle {
                 height: 18px;
                 border-radius: 9px;
                 border-width: root.installed ? 0px : 1px;
-                border-color: root.chosen ? Theme.accent : #5C596B;
+                border-color: root.chosen ? Theme.accent : Theme.outline;
                 background: root.installed ? transparent : Theme.input;
 
                 if root.chosen: Rectangle {
@@ -653,7 +653,7 @@ component VersionCard inherits Rectangle {
                 if root.installed: Icon {
                     source: @image-url("icons/check.svg");
                     size: 16px;
-                    color: #7af1aa;
+                    color: Theme.good;
                 }
             }
         }
@@ -669,7 +669,7 @@ component VersionCard inherits Rectangle {
             text: App.texts.installed;
             font-size: 13px;
             font-weight: 600;
-            color: #7af1aa;
+            color: Theme.good;
         }
     }
 
@@ -740,7 +740,7 @@ export component InstallWindow inherits Modal {
                     min-width: 0;
                     text: App.texts.install-current + ": " + root.status.current;
                     font-size: 13px;
-                    color: root.status.has-samp ? Theme.placeholder : #f5a04a;
+                    color: root.status.has-samp ? Theme.placeholder : Theme.warning;
                 }
             }
         }
@@ -810,7 +810,7 @@ export component InstallWindow inherits Modal {
 component StateIcon inherits Rectangle {
     in property <bool> ready;
 
-    private property <color> tone: root.ready ? #7af1aa : #f5a04a;
+    private property <color> tone: root.ready ? Theme.good : Theme.warning;
 
     width: 32px;
     height: 32px;
@@ -863,7 +863,7 @@ component ComponentCard inherits Rectangle {
                 min-width: 0;
                 text: root.component.detail;
                 font-size: 12.5px;
-                color: root.component.installed ? Theme.placeholder : #f5a04a;
+                color: root.component.installed ? Theme.placeholder : Theme.warning;
             }
         }
 
@@ -871,7 +871,7 @@ component ComponentCard inherits Rectangle {
             text: App.texts.installed;
             font-size: 13px;
             font-weight: 600;
-            color: #7af1aa;
+            color: Theme.good;
         }
 
         if !root.component.installed: VerticalLayout {
@@ -910,7 +910,7 @@ export component ComponentsWindow inherits Modal {
     Rectangle {
         border-radius: 6px;
         border-width: 1px;
-        border-color: root.ready ? Theme.border : #6B4A2A;
+        border-color: root.ready ? Theme.border : Theme.warning-border;
         background: Theme.item;
 
         HorizontalLayout {

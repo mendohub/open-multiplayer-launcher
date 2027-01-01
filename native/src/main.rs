@@ -87,7 +87,7 @@ const TAB_NAMES: [&str; 6] = ["all", "partners", "favorites", "recent", "profile
 const ANSWERS_BEFORE_HIDDEN: usize = 5;
 
 /// Tab of the settings, in dialogs.slint.
-const SETTINGS_DIAGNOSIS: i32 = 4;
+const SETTINGS_DIAGNOSIS: i32 = 5;
 
 /// Several changes in a row, like typing a nickname, are saved together.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -602,6 +602,15 @@ impl Ui {
         self.refresh_mods();
     }
 
+    /// The first theme, unless the saved one is known.
+    fn apply_theme(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let theme = window.global::<Theme>();
+        let chosen = self.state.borrow().store.data.theme.clone();
+        let index = theme.get_all().iter().position(|colors| colors.code == chosen.as_str());
+        theme.set_current(index.unwrap_or_default() as i32);
+    }
+
     /// Counts the whole public list, whatever the filters show.
     fn refresh_totals(&self) {
         let Some(window) = self.window.upgrade() else { return };
@@ -1051,6 +1060,7 @@ fn main() -> Result<(), slint::PlatformError> {
     gallery::connect(&window, &ui);
     ui.adopt_game_dir();
     ui.apply_language();
+    ui.apply_theme();
     ui.refresh_nicknames();
     ui.resolve_saved();
     ui.watch_open_game();

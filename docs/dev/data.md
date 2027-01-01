@@ -31,6 +31,7 @@ If its folder cannot be written, `%LOCALAPPDATA%\mp.open.launcher` is used (`sto
 | `profiles` | list of `name`, `gameDir` | |
 | `customGameExe` | text | Name of the executable, if it is not `gta_sa.exe` |
 | `language` | `es`, `pt`, `en` or empty | Empty: the one of Windows |
+| `theme` | text | `code` of one of `Theme.all`, in `ui/common.slint`. Empty or unknown: the first one |
 | `hideSideLists` | bool | Side panel of players and rules |
 | `openLinks` | bool | The user enabled `samp://` links |
 | `skipLoadingScreen` | bool | |

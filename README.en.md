@@ -71,6 +71,7 @@ Also:
 - **Time played** in each server.
 - **Links** `samp://` and `omp://`, if you enable them in "Settings" > "Advanced".
 - **Imports** the settings and favorites of the original launcher, and the nickname and folder of SA-MP, the first time you open it.
+- **Eight themes**, dark and light, in "Settings" > "Themes".
 - **Three languages:** English, Spanish and Portuguese.
 
 ## Performance

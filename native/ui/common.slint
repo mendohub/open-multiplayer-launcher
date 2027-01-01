@@ -260,6 +260,15 @@ export struct Texts {
     clear-filters: string,
     settings: string,
     tab-advanced: string,
+    themes: string,
+    theme-original: string,
+    theme-black: string,
+    theme-blue: string,
+    theme-green: string,
+    theme-orange: string,
+    theme-pink: string,
+    theme-light: string,
+    theme-sand: string,
     tab-features: string,
     tab-about: string,
     game-dir: string,
@@ -299,6 +308,7 @@ export struct Texts {
     done-recent-cleared: string,
     done-filters-cleared: string,
     done-language: string,
+    done-theme: string,
     done-custom-exe: string,
     done-model-cache: string,
     done-links-on: string,
@@ -679,28 +689,137 @@ export global App {
     in-out property <int> fields-left;
 }
 
+// What changes from one theme to another. The rest only depends on `light`.
+export struct ThemeColors {
+    // Saved as the chosen one: never changes.
+    code: string,
+    name: string,
+    light: bool,
+    // Of the tabs, and of what is selected.
+    accent: color,
+    // Of what is written over it.
+    on-accent: color,
+    background: color,
+    item: color,
+    input: color,
+    button: color,
+    button-hover: color,
+    row: color,
+    border: color,
+    outline: color,
+    thumb: color,
+    thumb-hover: color,
+}
+
 // Sizes are the ones of the original UI
 // divided by its 1.15 scale.
 export global Theme {
-    out property <color> accent: #897AF1;
-    out property <color> background: #121116;
-    out property <color> text: #FAFAFA;
-    out property <color> text-dim: #FFFFFF40;
-    out property <color> icon: #FFFFFF60;
+    // The first one is used until the user chooses another.
+    out property <[ThemeColors]> all: [
+        {
+            code: "original", name: App.texts.theme-original, light: false,
+            accent: #897AF1, on-accent: #FAFAFA,
+            background: #121116, item: #19181E, input: #0D0C11,
+            button: #272631, button-hover: #353342, row: #2B2A34, border: #2E2C36,
+            outline: #5C596B, thumb: #4C4A59, thumb-hover: #7B7988,
+        },
+        {
+            code: "black", name: App.texts.theme-black, light: false,
+            accent: #897AF1, on-accent: #FAFAFA,
+            background: #000000, item: #0B0B0D, input: #050506,
+            button: #1C1C20, button-hover: #2A2A30, row: #1F1F24, border: #232328,
+            outline: #55555E, thumb: #3E3E46, thumb-hover: #6C6C76,
+        },
+        {
+            code: "blue", name: App.texts.theme-blue, light: false,
+            accent: #4DA3FF, on-accent: #101014,
+            background: #0E141D, item: #141C28, input: #0A0F17,
+            button: #202C3D, button-hover: #2C3C52, row: #243143, border: #26334A,
+            outline: #506079, thumb: #3F4F68, thumb-hover: #6B7F9C,
+        },
+        {
+            code: "green", name: App.texts.theme-green, light: false,
+            accent: #4CC38A, on-accent: #101014,
+            background: #0F1512, item: #151D19, input: #0A100D,
+            button: #212E27, button-hover: #2D3E35, row: #25332B, border: #283830,
+            outline: #52665B, thumb: #40534A, thumb-hover: #6C8378,
+        },
+        {
+            code: "orange", name: App.texts.theme-orange, light: false,
+            accent: #F58A3C, on-accent: #101014,
+            background: #161210, item: #1E1916, input: #110D0B,
+            button: #312823, button-hover: #42362F, row: #352B26, border: #382E28,
+            outline: #6B5B51, thumb: #594A41, thumb-hover: #88766A,
+        },
+        {
+            code: "pink", name: App.texts.theme-pink, light: false,
+            accent: #F06CA8, on-accent: #101014,
+            background: #161015, item: #1E171C, input: #110B10,
+            button: #31262E, button-hover: #42333E, row: #352932, border: #382C35,
+            outline: #6B5864, thumb: #594852, thumb-hover: #88737F,
+        },
+        {
+            code: "light", name: App.texts.theme-light, light: true,
+            accent: #6552DC, on-accent: #FAFAFA,
+            background: #F1F1F5, item: #FFFFFF, input: #FFFFFF,
+            button: #E3E2EA, button-hover: #D6D4E0, row: #DDDBE7, border: #D3D1DC,
+            outline: #A3A0B2, thumb: #BAB8C6, thumb-hover: #9693A6,
+        },
+        {
+            code: "sand", name: App.texts.theme-sand, light: true,
+            accent: #A3541A, on-accent: #FAFAFA,
+            background: #EFE8DA, item: #F9F4E9, input: #FDFAF3,
+            button: #E4DAC6, button-hover: #D8CCB4, row: #DFD3BC, border: #D5C9B2,
+            outline: #A89A80, thumb: #BFB196, thumb-hover: #9C8D72,
+        },
+    ];
+    in property <int> current;
+    private property <ThemeColors> colors: root.all[root.current];
+    private property <bool> light: root.colors.light;
+
+    out property <color> accent: root.colors.accent;
+    out property <color> on-accent: root.colors.on-accent;
+    out property <color> background: root.colors.background;
+    out property <color> text: root.light ? #1C1B22 : #FAFAFA;
+    out property <color> text-dim: root.light ? #00000073 : #FFFFFF40;
+    out property <color> icon: root.light ? #00000080 : #FFFFFF60;
+    // Of what is written over `green` or `danger`.
+    out property <color> on-color: #FAFAFA;
     // Of the icon that joins a server.
-    out property <color> play: #5DCF49;
+    out property <color> play: root.light ? #23853A : #5DCF49;
     // Of the buttons to play and to add a server.
     out property <color> green: #2D6A3A;
+    out property <color> green-hover: #37824A;
+    // Of the buttons that delete.
+    out property <color> danger: #9a3030;
+    out property <color> danger-hover: #b03a3a;
     // Of what adds a server to the favorites.
-    out property <color> favorite: #EB4034;
-    out property <color> placeholder: #909090;
-    out property <color> item: #19181E;
-    out property <color> button: #272631;
-    out property <color> button-hover: #353342;
-    out property <color> input: #0D0C11;
-    out property <color> row: #2B2A34;
+    out property <color> favorite: root.light ? #D0302A : #EB4034;
+    out property <color> favorite-box: root.light ? #B3403C : #6A2021;
+    out property <color> placeholder: root.light ? #66646F : #909090;
+    // Of the numbers that are only there to be looked for.
+    out property <color> faint: root.light ? #74727E : #6c6c6c;
+    out property <color> item: root.colors.item;
+    out property <color> button: root.colors.button;
+    out property <color> button-hover: root.colors.button-hover;
+    out property <color> input: root.colors.input;
+    out property <color> row: root.colors.row;
+    // Behind the selected server.
+    out property <color> selected: root.light ? root.colors.accent.with-alpha(0.18) : root.colors.input;
     // Around the boxes.
-    out property <color> border: #2E2C36;
+    out property <color> border: root.colors.border;
+    // Around the switches and what can be marked.
+    out property <color> outline: root.colors.outline;
+    out property <color> thumb: root.colors.thumb;
+    out property <color> thumb-hover: root.colors.thumb-hover;
+    // Of how something is: fine, to look at, wrong, or off.
+    out property <color> good: root.light ? #17794A : #7af1aa;
+    out property <color> warning: root.light ? #A85A08 : #f5a04a;
+    out property <color> warning-border: root.light ? #DDB07A : #6B4A2A;
+    out property <color> error: root.light ? #B3261E : #ff7a70;
+    out property <color> error-border: root.light ? #E5B1AC : #5A2A2C;
+    out property <color> error-box: root.light ? #FBE6E4 : #2A1518;
+    out property <color> off: root.light ? #6F6C7C : #A09EAC;
     out property <length> row-height: 34px;
     // How long something is pressed before it can be moved.
     out property <duration> hold-time: 200ms;
@@ -712,7 +831,11 @@ export global Theme {
 
     // See `signal` in ServerRow.
     public pure function signal-color(signal: int) -> color {
-        return signal == 4 ? #7af1aa : signal == 3 ? #d3e36b : signal == 2 ? #f5a04a : signal == 1 ? #eb4034 : #6c6c6c;
+        return signal == 4 ? root.good
+            : signal == 3 ? (root.light ? #7C7A0A : #d3e36b)
+            : signal == 2 ? root.warning
+            : signal == 1 ? (root.light ? #D0302A : #eb4034)
+            : root.faint;
     }
 }
 
@@ -798,8 +921,8 @@ export component ErrorBox inherits Rectangle {
 
     border-radius: Theme.radius;
     border-width: 1px;
-    border-color: #5A2A2C;
-    background: #2A1518;
+    border-color: Theme.error-border;
+    background: Theme.error-box;
 
     HorizontalLayout {
         padding: 10px;
@@ -810,14 +933,14 @@ export component ErrorBox inherits Rectangle {
             Icon {
                 source: @image-url("icons/warning.svg");
                 size: 16px;
-                color: #ff7a70;
+                color: Theme.error;
             }
         }
 
         Label {
             horizontal-stretch: 1;
             text: root.text;
-            color: #ff7a70;
+            color: Theme.error;
             font-size: 13px;
             wrap: word-wrap;
         }
@@ -1044,7 +1167,7 @@ export component ThinScrollBar inherits Rectangle {
         width: 100%;
         height: root.thumb-height;
         border-radius: self.width / 2;
-        background: touch.pressed ? #A09EAC : touch.has-hover ? #7B7988 : #4C4A59;
+        background: touch.pressed ? Theme.off : touch.has-hover ? Theme.thumb-hover : Theme.thumb;
     }
 
     // Wider than the bar, to make it easier to grab.
@@ -1079,6 +1202,7 @@ export component TextButton inherits Rectangle {
     // When the text is only a symbol.
     in property <string> tip;
     property <length> icon-space: root.icon.width > 0 ? 24px : 0px;
+    property <color> tone: root.danger || root.main ? Theme.on-color : root.text-color;
     callback clicked;
 
     height: 33px;
@@ -1088,15 +1212,15 @@ export component TextButton inherits Rectangle {
     border-radius: Theme.radius;
     border-width: root.danger || root.main ? 0px : 1px;
     border-color: Theme.border;
-    background: root.danger ? (touch.has-hover ? #b03a3a : #9a3030)
-        : root.main ? (touch.has-hover ? #37824A : Theme.green)
+    background: root.danger ? (touch.has-hover ? Theme.danger-hover : Theme.danger)
+        : root.main ? (touch.has-hover ? Theme.green-hover : Theme.green)
         : touch.has-hover ? Theme.button-hover : Theme.button;
 
     if root.icon-space > 0: Icon {
         x: round((label.x + (label.width - label.preferred-width) / 2 - root.icon-space) / 1phx) * 1phx;
         source: root.icon;
         size: 17px;
-        color: root.text-color;
+        color: root.tone;
         opacity: label.opacity;
     }
 
@@ -1104,7 +1228,7 @@ export component TextButton inherits Rectangle {
         x: 6px + root.icon-space / 2;
         width: parent.width - 12px;
         text: root.text;
-        color: root.text-color;
+        color: root.tone;
         font-weight: 600;
         horizontal-alignment: center;
         opacity: root.enabled ? 1 : 0.4;
@@ -1126,7 +1250,7 @@ export component Switch inherits Rectangle {
     height: 22px;
     border-radius: 11px;
     border-width: 1px;
-    border-color: root.checked ? Theme.accent : touch.has-hover ? Theme.placeholder : #5C596B;
+    border-color: root.checked ? Theme.accent : touch.has-hover ? Theme.placeholder : Theme.outline;
     background: root.checked ? Theme.accent : Theme.input;
 
     Rectangle {
@@ -1134,7 +1258,7 @@ export component Switch inherits Rectangle {
         width: 14px;
         height: 14px;
         border-radius: 7px;
-        background: root.checked ? Theme.text : Theme.placeholder;
+        background: root.checked ? Theme.on-accent : Theme.placeholder;
     }
 
     touch := TouchArea { clicked => { root.clicked(); } }
@@ -1275,7 +1399,7 @@ export component CheckBox inherits Rectangle {
         height: 16px;
         border-radius: 3px;
         border-width: 1px;
-        border-color: touch.has-hover ? Theme.placeholder : #5C596B;
+        border-color: touch.has-hover ? Theme.placeholder : Theme.outline;
         background: root.checked ? Theme.accent : Theme.input;
 
         if root.checked: Path {
@@ -1284,7 +1408,7 @@ export component CheckBox inherits Rectangle {
             viewbox-width: 10;
             viewbox-height: 8;
             commands: "M 1 4 L 4 7 L 9 1";
-            stroke: Theme.text;
+            stroke: Theme.on-accent;
             stroke-width: 1.8px;
         }
     }

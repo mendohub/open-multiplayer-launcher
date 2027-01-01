@@ -41,20 +41,25 @@ if root.dialog == Dialog.settings: SettingsWindow {
 
 ## Colors and sizes
 
-Never write a color by hand when `Theme` in `common.slint` has one:
+The user chooses a theme, so a color written by hand looks wrong in some of them. Use the ones of `Theme`, in `common.slint`:
 
 | Use | Name |
 |---|---|
-| Tabs, and what is selected | `Theme.accent` |
+| Tabs, and what is selected | `Theme.accent`, and `Theme.on-accent` for what is written over it |
+| The selected server | `Theme.selected` |
 | Background of the window, of a box, of a field | `Theme.background`, `Theme.item`, `Theme.input` |
 | Outline of the boxes | `Theme.border` |
 | Text: normal, secondary, very dim | `Theme.text`, `Theme.placeholder`, `Theme.text-dim` |
 | Buttons | `Theme.button`, `Theme.button-hover` |
 | Icons, which are gray | `Theme.icon` |
 | Connect | `Theme.play` for its icon, `Theme.green` for buttons |
+| Text over `Theme.green` or `Theme.danger` | `Theme.on-color`, never `Theme.text`: it is dark in the light themes |
+| Fine, to look at, wrong, turned off | `Theme.good`, `Theme.warning`, `Theme.error`, `Theme.off` |
 | Favorites, and what is removed | `Theme.favorite` |
 | Ping | `Theme.signal-color(signal)` |
 | Corners and row height | `Theme.radius`, `Theme.row-height` |
+
+The themes are in `Theme.all`. Each one only has what makes it different (`ThemeColors`); the rest depends on whether it is light. `Theme.current` is the chosen one, and everything follows it at once: `apply_theme` in `main.rs` sets it. Look at a new color in a dark theme and in a light one.
 
 ## Shared components
 
@@ -97,9 +102,9 @@ The one to join a server is apart, with `join-open`, because it can be over anot
 
 The first four share the list. `settings-tab`, in the Settings window:
 
-| 0 | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|
-| Advanced | Features | SA-MP | Languages | Diagnosis | About |
+| 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Advanced | Features | SA-MP | Themes | Languages | Diagnosis | About |
 
 ## Rules of the renderer
 
