@@ -5,6 +5,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
 use log::{info, warn};
@@ -520,19 +521,19 @@ impl Ui {
     }
 
     /// Only if the user wants them.
-    pub fn keep_chat(&self, lasted: Duration) {
+    pub fn keep_chat(&self, lasted: Duration) -> Option<JoinHandle<()>> {
         let state = self.state.borrow();
         if !state.store.data.save_chats {
-            return;
+            return None;
         }
         let dir = state.store.dir.clone();
-        std::thread::spawn(move || {
+        Some(std::thread::spawn(move || {
             let Some(samp_dir) = user_files::samp_dir() else { return };
             let started = SystemTime::now() - lasted;
             if let Err(error) = save_chat(&samp_dir, &dir, started) {
                 warn!("The chat could not be saved: {error}");
             }
-        });
+        }))
     }
 }
 

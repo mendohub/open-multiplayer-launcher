@@ -34,8 +34,8 @@ fn pipe_name() -> String {
     format!(r"\\.\pipe\omp-launcher-{}", std::env::var("USERNAME").unwrap_or_default())
 }
 
-/// Passes the link, or nothing, to the launcher that is already open, which
-/// comes to the front. Returns false when there is none.
+/// Passes the link, a server to enter or nothing to the launcher that is already
+/// open. Returns false when there is none. See `Ui::open_message`.
 pub fn send_to_open_launcher(link: &str) -> bool {
     let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(pipe_name()) else {
         return false;

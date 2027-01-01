@@ -27,8 +27,8 @@ const WORK_DIR: &str = "omp-launcher-mods.tmp";
 const PROTECTED: [&str; 6] =
     [GTA_SA_EXECUTABLE, SAMP_DLL, MANIFEST, BACKUP_DIR, DISABLED_DIR, WORK_DIR];
 
-const MAX_FILES: usize = 20_000;
-const MAX_SIZE: u64 = 4 * 1024 * 1024 * 1024;
+pub const MAX_FILES: usize = 20_000;
+pub const MAX_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -78,6 +78,9 @@ pub struct Package<'a> {
     pub variants: Vec<&'a str>,
     /// Text of the files to start with, instead of the ones of the package.
     pub settings: &'a BTreeMap<String, String>,
+    /// Where each file goes, when it is not where the package has it. `None`
+    /// leaves it out.
+    pub place: Option<&'a dyn Fn(&str) -> Option<String>>,
     pub file: &'a Path,
 }
 
@@ -91,7 +94,8 @@ pub fn safe_path(path: &str) -> Option<String> {
     (is_safe && !is_protected).then_some(path)
 }
 
-fn is_safe_name(name: &str) -> bool {
+/// For a single file or folder, whatever the text comes from.
+pub fn is_safe_name(name: &str) -> bool {
     // Windows gives these names to devices, whatever their extension is.
     let base = name.split('.').next().unwrap_or_default().trim_end().to_ascii_lowercase();
     let is_device = matches!(base.as_str(), "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
@@ -216,6 +220,12 @@ pub fn installed(game_dir: &Path) -> Vec<(Installed, bool)> {
     // What a disabled one has is looked at when it is enabled.
     let complete: Vec<_> = manifest.mods.iter().map(|i| i.disabled || is_complete(i)).collect();
     manifest.mods.into_iter().zip(complete).collect()
+}
+
+/// The files of the mods that are in the game, in lower case.
+pub fn owned(game_dir: &Path) -> HashSet<String> {
+    let manifest = Manifest::load(game_dir).unwrap_or_default();
+    manifest.enabled().map(|file| file.path.to_lowercase()).collect()
 }
 
 /// Moves files, and can put them all back if one of them fails.
@@ -566,6 +576,26 @@ fn without_variant<'a>(path: &'a str, package: &Package) -> Option<&'a str> {
     }
 }
 
+/// The files of a package, with the names that it gives them.
+pub fn names(file: &Path) -> Result<Vec<String>> {
+    let invalid = |error: zip::result::ZipError| LauncherError::InvalidInput(error.to_string());
+    let mut archive = zip::ZipArchive::new(File::open(file)?).map_err(invalid)?;
+    if archive.len() > MAX_FILES {
+        return Err(LauncherError::InvalidInput("too many files".to_string()));
+    }
+    let mut names = Vec::new();
+    for index in 0..archive.len() {
+        let entry = archive.by_index_raw(index).map_err(invalid)?;
+        if entry.encrypted() {
+            return Err(LauncherError::InvalidInput("it has a password".to_string()));
+        }
+        if !entry.is_dir() && !entry.name().ends_with('\\') {
+            names.push(entry.name().to_string());
+        }
+    }
+    Ok(names)
+}
+
 fn extract(package: &Package, dir: &Path) -> Result<Vec<InstalledFile>> {
     let invalid = |error: String| LauncherError::InvalidInput(format!("{}: {error}", package.id));
     let mut archive = zip::ZipArchive::new(File::open(package.file)?)
@@ -585,7 +615,12 @@ fn extract(package: &Package, dir: &Path) -> Result<Vec<InstalledFile>> {
         let path = match path {
             // What is left of the path has to be safe too.
             Some(path) => match without_variant(&path, package) {
-                Some(path) => safe_path(path),
+                Some(path) => {
+                    match package.place.map_or(Some(path.to_string()), |place| place(path)) {
+                        Some(path) => safe_path(&path),
+                        None => continue,
+                    }
+                }
                 None => continue,
             },
             None => None,
@@ -734,6 +769,7 @@ mod tests {
                 variant,
                 variants: if variant.is_empty() { Vec::new() } else { vec!["SA-MP R1", "R5"] },
                 settings: &settings,
+                place: None,
                 file: &file,
             };
             install(&self.dir(), &package)

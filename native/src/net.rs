@@ -35,6 +35,9 @@ const OFFLINE_AFTER: u32 = 2;
 const INFO_EVERY_PINGS: u32 = 5;
 /// Replies arriving together reach the UI in a single update.
 const FLUSH_DELAY: Duration = Duration::from_millis(100);
+/// Before entering with a shortcut, where the user is waiting.
+const INFO_TIMEOUT: Duration = Duration::from_millis(700);
+const INFO_ATTEMPTS: u32 = 3;
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 const HEADER: &[u8; 4] = b"SAMP";
@@ -510,6 +513,27 @@ pub fn run(
     }
 }
 
+/// Asks a server only once, apart from the list. `None` if it does not answer.
+pub fn ask_info(addr: SocketAddrV4) -> Option<Info> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    // Nobody else can answer.
+    socket.connect(addr).ok()?;
+    socket.set_read_timeout(Some(INFO_TIMEOUT)).ok()?;
+    let mut buffer = vec![0u8; UDP_BUFFER_SIZE];
+    (0..INFO_ATTEMPTS).find_map(|_| {
+        send(&socket, addr, b'i', &[]).ok()?;
+        let len = socket.recv(&mut buffer).ok()?;
+        let packet = &buffer[..len];
+        if len < HEADER_LEN || !packet.starts_with(HEADER) {
+            return None;
+        }
+        match parse(packet, addr, &mut HashMap::new()) {
+            Some(Reply::Info(info)) => Some(info),
+            _ => None,
+        }
+    })
+}
+
 /// What is asked along with a ping, `count` being the ones sent before. Servers
 /// stop answering those who ask too much at once, so it is spread out.
 fn extra_queries(count: u32, is_selected: bool) -> &'static [u8] {
@@ -673,6 +697,30 @@ mod tests {
 
     fn packet(kind: u8, body: &[u8]) -> Vec<u8> {
         [&b"SAMP\x7f\0\0\x01\x61\x1e"[..], &[kind], body].concat()
+    }
+
+    #[test]
+    fn asks_a_server_once() {
+        let server = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let SocketAddr::V4(addr) = server.local_addr().unwrap() else { panic!() };
+        let answer = std::thread::spawn(move || {
+            let mut buffer = [0; 64];
+            // The first question is lost.
+            server.recv_from(&mut buffer).unwrap();
+            let (len, from) = server.recv_from(&mut buffer).unwrap();
+            let mut packet = buffer[..len].to_vec();
+            packet.extend_from_slice(&[1, 5, 0, 50, 0]);
+            for text in ["Name", "Mode", "es"] {
+                packet.extend_from_slice(&(text.len() as u32).to_le_bytes());
+                packet.extend_from_slice(text.as_bytes());
+            }
+            server.send_to(&packet, from).unwrap();
+        });
+        let info = ask_info(addr).unwrap();
+        assert!(info.password && info.players == 5 && info.hostname == "Name");
+        answer.join().unwrap();
+        // Nobody is there anymore.
+        assert!(ask_info(addr).is_none());
     }
 
     #[test]

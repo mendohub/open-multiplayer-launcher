@@ -67,7 +67,7 @@ impl ClientFiles {
         let archive = self.root.join(ARCHIVE_NAME);
         let installed = previous_launcher_dir().map(|dir| dir.join("samp").join(ARCHIVE_NAME));
         obtain(ARCHIVE_URL, installed, &archive, ARCHIVE_MD5, progress)?;
-        let result = sevenz_rust::decompress_file(&archive, &dir);
+        let result = sevenz_rust2::decompress_file(&archive, &dir);
         let _ = fs::remove_file(&archive);
         result.map_err(|error| std::io::Error::other(format!("Failed to extract: {error}")))?;
         match damaged() {

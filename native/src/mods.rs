@@ -9,21 +9,28 @@ use std::time::{Duration, Instant};
 use log::warn;
 use slint::{ComponentHandle, Image, Model, SharedString, VecModel};
 
+use crate::archives;
 use crate::catalog::{self, Catalog, Category, Mod};
 use crate::errors::*;
 use crate::files::ClientFiles;
+use crate::own_mods::{self, Refused};
 use crate::packages::{self, Installed, Package};
 use crate::samp::{self, VERSIONS};
-use crate::texts::Language;
+use crate::texts::{self, Language};
 use crate::{
     game, icons, with_ui, App, Dialog, MainWindow, ModAction, ModCategory, ModRow, ModState,
-    ModsStatus, Notice, Texts, Ui, TAB_MODS,
+    ModsStatus, Notice, OwnMod, Texts, Ui, TAB_MODS,
 };
 
 /// The catalog is asked for again when it is older than this.
 const CATALOG_AGE: Duration = Duration::from_secs(10 * 60);
 /// While the window changes its size, the covers wait.
 const COVERS_DELAY: Duration = Duration::from_millis(200);
+/// Not an identifier of the catalog: the category of the mods that the user
+/// installed from a file, and what waits for the notice before choosing one.
+const OWN: &str = "own_";
+/// How many folders and files of a mod are shown.
+const MAX_SHOWN_FILES: usize = 10;
 /// Like the one of `ModCard`.
 const COVER_RADIUS: f32 = 5.0;
 
@@ -46,6 +53,8 @@ pub struct Mods {
     waiting: String,
     /// Automatic updates that were already tried.
     tried: HashSet<String>,
+    /// The file that the user is being asked about, and the game for it.
+    own: Option<(own_mods::OwnMod, PathBuf)>,
 }
 
 /// What the game of a profile has.
@@ -236,18 +245,27 @@ impl Mods {
                 size: format_size(found.package.size, language).into(),
                 cover: self.covers.get(&found.id).cloned().unwrap_or_default(),
                 pack: pack.map(|pack| pack.name.as_str().into()).unwrap_or_default(),
+                own: false,
                 state,
             }
         });
         let is_listed = |id: &str| self.catalog.iter().any(|found| found.id == id);
         let others = self.game.installed.iter().filter(|(installed, _)| !is_listed(&installed.id));
-        let others = others.map(|(installed, _)| ModRow {
-            id: installed.id.as_str().into(),
-            name: installed.name.as_str().into(),
-            version: installed.version.as_str().into(),
-            installed_version: installed.version.as_str().into(),
-            state: if installed.disabled { ModState::Disabled } else { ModState::Unlisted },
-            ..Default::default()
+        let others = others.map(|(installed, is_complete)| {
+            let own = own_mods::is_own(&installed.id);
+            ModRow {
+                id: installed.id.as_str().into(),
+                name: installed.name.as_str().into(),
+                version: if own { "" } else { installed.version.as_str() }.into(),
+                installed_version: installed.version.as_str().into(),
+                own,
+                state: match installed.disabled {
+                    true => ModState::Disabled,
+                    false if own && !is_complete => ModState::Damaged,
+                    false => ModState::Unlisted,
+                },
+                ..Default::default()
+            }
         });
         listed.chain(others).collect()
     }
@@ -272,7 +290,13 @@ impl Mods {
                 count: mods.count() as i32,
             }
         });
-        categories.filter(|category| category.count > 0).collect()
+        let own = self.game.installed.iter().filter(|(i, _)| own_mods::is_own(&i.id));
+        let own = ModCategory {
+            id: OWN.into(),
+            name: texts::load(language).own_category,
+            count: own.count() as i32,
+        };
+        categories.chain([own]).filter(|category| category.count > 0).collect()
     }
 }
 
@@ -296,6 +320,14 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
     window.on_install_mod(move |id| handler.install_mod(&id));
     let handler = ui.clone();
     window.on_accept_mods_notice(move || handler.accept_mods_notice());
+    let handler = ui.clone();
+    window.on_choose_own_mod(move || handler.choose_own_mod());
+    let handler = ui.clone();
+    window.on_own_mod_renamed(move |name| handler.own_mod_renamed(&name));
+    let handler = ui.clone();
+    window.on_own_mod_closed(move || handler.state.borrow_mut().mods.own = None);
+    let handler = ui.clone();
+    window.on_install_own_mod(move || handler.install_own_mod());
     let handler = ui.clone();
     window.on_uninstall_mod(move |id| handler.uninstall_mod(&id));
     let handler = ui.clone();
@@ -468,7 +500,11 @@ impl Ui {
         // The one that was chosen may have left the repository.
         let category = categories.iter().find(|category| category.id == mods.category.as_str());
         let category = category.map(|category| category.id.clone()).unwrap_or_default();
-        if let Some(chosen) = mods.categories.iter().find(|found| found.id == category.as_str()) {
+        if category == OWN {
+            rows.retain(|row| row.own);
+        } else if let Some(chosen) =
+            mods.categories.iter().find(|found| found.id == category.as_str())
+        {
             rows.retain(|row| chosen.mods.contains(row.id.as_str()));
         }
         mods.sort_by_upload(&mut rows);
@@ -605,11 +641,7 @@ impl Ui {
             let lacks_files = wanted.as_ref().is_ok_and(|(all, _)| all.iter().any(lacks_files));
             (wanted, lacks_files, mods.game.is_disabled(id))
         };
-        if !self.state.borrow().store.data.accepted_mods_notice {
-            let Some(window) = self.window.upgrade() else { return };
-            self.state.borrow_mut().mods.waiting = id.to_string();
-            window.set_mods_notice_asks(true);
-            window.set_dialog(Dialog::ModsNotice);
+        if self.asks_mods_notice(id) {
             return;
         }
         match wanted {
@@ -631,6 +663,19 @@ impl Ui {
         }
     }
 
+    /// Before the first mod. What was going to be done waits for the answer.
+    fn asks_mods_notice(&self, id: &str) -> bool {
+        if self.state.borrow().store.data.accepted_mods_notice {
+            return false;
+        }
+        if let Some(window) = self.window.upgrade() {
+            self.state.borrow_mut().mods.waiting = id.to_string();
+            window.set_mods_notice_asks(true);
+            window.set_dialog(Dialog::ModsNotice);
+        }
+        true
+    }
+
     /// Only asked once: the notice can be read again from the tab.
     fn accept_mods_notice(&self) {
         let id = {
@@ -639,7 +684,120 @@ impl Ui {
             state.store.save();
             std::mem::take(&mut state.mods.waiting)
         };
-        self.install_mod(&id);
+        if id == OWN {
+            self.choose_own_mod();
+        } else {
+            self.install_mod(&id);
+        }
+    }
+
+    /// The user looks for a file, and sees what it has before it is installed.
+    fn choose_own_mod(&self) {
+        if self.mods_blocked() || self.asks_mods_notice(OWN) {
+            return;
+        }
+        // The file picker blocks.
+        std::thread::spawn(move || {
+            let picker = rfd::FileDialog::new().add_filter("ZIP, 7Z, RAR", &archives::EXTENSIONS);
+            if let Some(file) = picker.pick_file() {
+                with_ui(move |ui| ui.look_at_own_mod(file));
+            }
+        });
+    }
+
+    /// Everything in it may have to be extracted to know what it has.
+    fn look_at_own_mod(&self, file: PathBuf) {
+        if self.mods_blocked() {
+            return;
+        }
+        let (dir, game_dir) = {
+            let mut state = self.state.borrow_mut();
+            state.mods.own = None;
+            (ClientFiles::new(&state.store.dir).mods(), state.mods.game.dir.clone())
+        };
+        self.start_mods("");
+        self.change_mods_status(|status| status.adding = true);
+        std::thread::spawn(move || {
+            let found = own_mods::look(&file, &dir).map(|found| {
+                let mut files = found.summary();
+                let hidden = files.len().saturating_sub(MAX_SHOWN_FILES);
+                files.truncate(MAX_SHOWN_FILES);
+                if hidden > 0 {
+                    files.push(format!("+{hidden}"));
+                }
+                let shown = OwnMod {
+                    files: files.join(", ").into(),
+                    count: found.count() as i32,
+                    replaced: found.replaced(&game_dir) as i32,
+                    missing: found.missing(&game_dir).join(", ").into(),
+                    unknown: found.is_unknown(),
+                    updates: false,
+                };
+                (found, shown)
+            });
+            with_ui(move |ui| ui.own_mod_chosen(found, game_dir));
+        });
+    }
+
+    fn own_mod_chosen(
+        &self,
+        found: std::result::Result<(own_mods::OwnMod, OwnMod), Refused>,
+        game_dir: PathBuf,
+    ) {
+        let Some(window) = self.window.upgrade() else { return };
+        self.change_mods_status(|status| (status.busy, status.adding) = (false, false));
+        let (found, shown) = match found {
+            Ok(found) => found,
+            Err(refused) => {
+                warn!("The chosen file cannot be installed: {refused:?}");
+                return self.show_mods_error(false, |texts| match refused {
+                    Refused::Protected(_) => texts.error_own_protected,
+                    Refused::Unreadable(_) => texts.error_own_unreadable,
+                });
+            }
+        };
+        let name = found.name.clone();
+        self.state.borrow_mut().mods.own = Some((found, game_dir));
+        window.set_own_mod(shown);
+        window.set_own_mod_name(name.as_str().into());
+        window.set_dialog(Dialog::OwnMod);
+        self.own_mod_renamed(&name);
+    }
+
+    /// Another version of a mod takes the place of the one with its name.
+    fn own_mod_renamed(&self, name: &str) {
+        let Some(window) = self.window.upgrade() else { return };
+        let id = own_mods::id_of(&own_mods::clean_name(name));
+        let mut shown = window.get_own_mod();
+        shown.updates = self.state.borrow().mods.game.find(&id).is_some();
+        window.set_own_mod(shown);
+    }
+
+    fn install_own_mod(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let name = own_mods::clean_name(&window.get_own_mod_name());
+        if name.is_empty() || self.mods_blocked() {
+            return;
+        }
+        window.set_dialog(Dialog::None);
+        let chosen = self.state.borrow_mut().mods.own.take();
+        let Some((chosen, game_dir)) = chosen else { return };
+        // What the user was told is about that game.
+        if self.state.borrow().mods.game.dir != game_dir {
+            return;
+        }
+        let shown_name = name.clone();
+        self.change_mod(
+            &own_mods::id_of(&name),
+            move |game_dir| chosen.install(game_dir, &name),
+            move |ui| {
+                ui.state.borrow_mut().mods.category = OWN.to_string();
+                ui.show_toast(Notice::Done, |texts| {
+                    slint::format!("{} {shown_name}", texts.done_mod)
+                });
+            },
+        );
+        self.change_mods_status(|status| status.adding = true);
     }
 
     fn update_mods_if_wanted(&self) {
@@ -782,6 +940,7 @@ impl Ui {
     fn mods_finished(&self, result: Result<()>, done: impl FnOnce(&Ui)) {
         self.change_mods_status(|status| {
             status.busy = false;
+            status.adding = false;
             status.current = SharedString::new();
             status.progress = -1.0;
         });
@@ -835,6 +994,7 @@ fn put(found: &Mod, dir: &Path, game_dir: &Path, progress: &dyn Fn(f32)) -> Resu
         variant,
         variants: found.info.variants.values().map(String::as_str).collect(),
         settings: &found.info.settings,
+        place: None,
         file: &file,
     };
     let result = packages::install(game_dir, &package);

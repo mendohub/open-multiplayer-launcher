@@ -7,6 +7,8 @@ use crate::{favorites, game, links};
 
 pub const USAGE: &str = "omp-launcher [samp://HOST:PORT]
 
+omp-launcher --play HOST:PORT
+
 omp-launcher --host HOST --port PORT --name NAME --gamepath PATH \
 [--password PASSWORD] [--no-omp]
 
@@ -14,6 +16,10 @@ omp-launcher --host HOST --port PORT --name NAME --gamepath PATH \
 
 /// Opens another launcher even if there is one already.
 pub const NEW_INSTANCE: &str = "--new-instance";
+
+/// Enters that server with what the launcher has saved for it, and only shows
+/// its window if something is missing. For the shortcuts.
+pub const PLAY: &str = "--play";
 
 /// Only removes what the launcher left, for the uninstaller.
 pub const UNINSTALL: &str = "--uninstall";
@@ -28,6 +34,7 @@ pub struct Args {
     pub new_instance: bool,
     pub uninstall: bool,
     pub link: Option<String>,
+    play: Option<String>,
     host: Option<String>,
     port: Option<String>,
     password: Option<String>,
@@ -78,6 +85,7 @@ impl Args {
                 "--password" | "-P" => &mut parsed.password,
                 "--name" | "-n" => &mut parsed.name,
                 "--gamepath" | "-g" => &mut parsed.game_dir,
+                PLAY => &mut parsed.play,
                 INSTALL_COMPONENTS => &mut parsed.components,
                 COMPONENTS_DIR => &mut parsed.components_dir,
                 _ if links::is_link(&arg) => {
@@ -91,6 +99,13 @@ impl Args {
             *target = Some(value.ok_or_else(|| format!("Missing value of {name}"))?);
         }
         Ok(parsed)
+    }
+
+    /// The server to enter right away.
+    pub fn play(&self) -> Option<Result<String, String>> {
+        let address = favorites::parse_address(self.play.as_ref()?);
+        let address = address.map(|(host, port)| format!("{host}:{port}"));
+        Some(address.ok_or_else(|| "Invalid address".to_string()))
     }
 
     /// The components to install, and the folder with their installers.
@@ -144,6 +159,10 @@ mod tests {
         let args = parse(r"--install-components=vc14,vc2010 --components-dir=C:\a=b").unwrap();
         assert_eq!(args.components(), Some(("vc14,vc2010", Path::new(r"C:\a=b"))));
         assert_eq!(parse("--install-components=vc14").unwrap().components(), None);
+        let play = |line: &str| parse(line).unwrap().play();
+        assert_eq!(play("--play 1.2.3.4:7777"), Some(Ok("1.2.3.4:7777".to_string())));
+        assert_eq!(play("--play=A.b"), Some(Ok("a.b:7777".to_string())));
+        assert!(play("--play nothing").unwrap().is_err() && play("samp://a.b").is_none());
         let bad = parse("-h 1.2.3.4 -p 7777 -n Carl -g nowhere").unwrap();
         assert!(bad.direct().unwrap().is_err());
     }

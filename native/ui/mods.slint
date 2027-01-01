@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { App, ErrorBox, Fact, Icon, IconBox, InstallButton, Label, Modal, ModAction, ModCategory, ModRow, ModsStatus, ModState, TextButton, Theme, ThinScrollBar } from "common.slint";
+import { App, ErrorBox, Fact, Field, Icon, IconBox, InstallButton, Label, Modal, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, TextButton, Theme, ThinScrollBar } from "common.slint";
 
 component Badge inherits Rectangle {
     in property <ModState> state;
@@ -110,7 +110,8 @@ component ModCard inherits Rectangle {
                 state: root.mod.state;
             }
 
-            TouchArea {
+            // Nothing else is known about the ones that are not in the catalog.
+            if root.mod.size != "": TouchArea {
                 mouse-cursor: pointer;
                 clicked => { root.show(); }
             }
@@ -170,7 +171,8 @@ component ModCard inherits Rectangle {
         Label {
             height: 50px;
             min-width: 0;
-            text: root.mod.size == "" ? App.texts.mod-unlisted : root.mod.description;
+            text: root.mod.own ? (root.mod.state == ModState.damaged ? App.texts.own-damaged : App.texts.own-hint)
+                : root.mod.size == "" ? App.texts.mod-unlisted : root.mod.description;
             font-size: 13px;
             wrap: word-wrap;
             vertical-alignment: top;
@@ -205,7 +207,7 @@ component ModCard inherits Rectangle {
             spacing: 8px;
 
             // With both, only the pack is repaired or updated.
-            if root.mod.state != ModState.unlisted && !(root.mod.state == ModState.included && root.has-files): InstallButton {
+            if root.mod.state != ModState.unlisted && !(root.mod.state == ModState.included && root.has-files) && !(root.mod.own && !root.is-off): InstallButton {
                 horizontal-stretch: 1;
                 // The same width as the other one.
                 preferred-width: 0;
@@ -227,7 +229,6 @@ component ModCard inherits Rectangle {
                 clicked => { root.uninstall(); }
             }
 
-            // Nothing else is known about the ones that left the catalog.
             if root.mod.size != "": IconBox {
                 width: 33px;
                 height: 33px;
@@ -294,6 +295,7 @@ export component ModsView inherits Rectangle {
     callback run-as-admin;
     callback covers-resized(length, length);
     callback show-notice;
+    callback choose-own;
 
     private property <int> columns: root.width < 1400px ? 3 : root.width < 1800px ? 4 : 5;
     private property <length> gap: 12px;
@@ -323,7 +325,7 @@ export component ModsView inherits Rectangle {
     Label {
         x: 13px;
         y: 11px;
-        width: parent.width - 26px;
+        width: own.x - self.x - 8px;
         height: 30px;
         text: root.status.has-game
             ? App.texts.mods-of + " " + root.status.profile + "  ·  SA-MP " + (root.status.samp == "" ? "-" : root.status.samp)
@@ -340,6 +342,17 @@ export component ModsView inherits Rectangle {
         text: App.texts.notice;
         icon: @image-url("icons/warning.svg");
         clicked => { root.show-notice(); }
+    }
+
+    own := TextButton {
+        x: (root.categories.length > 0 ? parent.width - 13px : notice.x - 8px) - self.width;
+        y: 11px;
+        width: self.preferred-width;
+        height: 30px;
+        text: root.status.adding ? App.texts.mod-working : App.texts.own-add;
+        icon: @image-url("icons/add.svg");
+        enabled: root.status.has-game && !root.status.busy;
+        clicked => { root.choose-own(); }
     }
 
     // They take as many lines as they need.
@@ -538,6 +551,96 @@ component NoticePoint inherits Rectangle {
         font-size: 13.5px;
         font-weight: root.main ? 600 : 500;
         wrap: word-wrap;
+    }
+}
+
+// A mod of the user, before installing it: where its files go, and what may
+// happen.
+export component OwnModWindow inherits Modal {
+    in property <OwnMod> mod;
+    in-out property <string> name;
+    in property <ModsStatus> status;
+    callback renamed(string);
+    callback install;
+
+    box-width: 560px;
+    box-max-width: 560px;
+    title: App.texts.own-title;
+
+    Fact {
+        icon: @image-url("icons/profiles.svg");
+        name: App.texts.mod-profile;
+        value: root.status.profile + "  ·  SA-MP " + (root.status.samp == "" ? "-" : root.status.samp);
+    }
+
+    HorizontalLayout {
+        height: 33px;
+        spacing: 10px;
+
+        Label {
+            text: App.texts.own-name + ":";
+            font-weight: 600;
+        }
+
+        Field {
+            horizontal-stretch: 1;
+            inset: 8px;
+            placeholder: App.texts.own-name;
+            text <=> root.name;
+            edited(text) => { root.renamed(text); }
+        }
+    }
+
+    if root.mod.updates: NoticePoint {
+        icon: @image-url("icons/update.svg");
+        text: App.texts.own-updates;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/folder.svg");
+        text: App.texts.own-files + " " + root.mod.files;
+    }
+
+    if root.mod.replaced > 0: NoticePoint {
+        icon: @image-url("icons/info.svg");
+        text: App.texts.own-replaced + " " + root.mod.replaced;
+    }
+
+    if root.mod.missing != "": NoticePoint {
+        icon: @image-url("icons/mods.svg");
+        text: App.texts.own-missing + " " + root.mod.missing;
+        main: true;
+    }
+
+    if root.mod.unknown: NoticePoint {
+        icon: @image-url("icons/warning.svg");
+        text: App.texts.own-unknown;
+        main: true;
+    }
+
+    NoticePoint {
+        icon: @image-url("icons/warning.svg");
+        text: App.texts.own-warning;
+        main: true;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        TextButton {
+            horizontal-stretch: 1;
+            preferred-width: 140px;
+            text: App.texts.cancel;
+            clicked => { root.close(); }
+        }
+
+        TextButton {
+            horizontal-stretch: 1;
+            preferred-width: 140px;
+            text: App.texts.install;
+            main: true;
+            clicked => { root.install(); }
+        }
     }
 }
 

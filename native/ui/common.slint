@@ -452,6 +452,23 @@ export struct Texts {
     hide-side-lists: string,
     show-side-lists: string,
     mod-details: string,
+    own-add: string,
+    own-title: string,
+    own-name: string,
+    own-files: string,
+    own-replaced: string,
+    own-missing: string,
+    own-unknown: string,
+    own-updates: string,
+    own-warning: string,
+    own-hint: string,
+    own-damaged: string,
+    own-category: string,
+    error-own-unreadable: string,
+    error-own-protected: string,
+    create-shortcut: string,
+    done-shortcut: string,
+    error-shortcut: string,
     recent-nicknames: string,
     previous-page: string,
     next-page: string,
@@ -488,7 +505,24 @@ export struct ModRow {
     cover: image,
     // The installed pack that already has it.
     pack: string,
+    // The user installed it from a file.
+    own: bool,
     state: ModState,
+}
+
+// A compressed file that the user has chosen.
+export struct OwnMod {
+    // What goes to the folder of the game, and how many files they are.
+    files: string,
+    count: int,
+    // Files of the game that it takes the place of.
+    replaced: int,
+    // Mods that it needs and are not there.
+    missing: string,
+    // It is not known how it is installed.
+    unknown: bool,
+    // There is already one with that name.
+    updates: bool,
 }
 
 // The repository of the mods has them, with their names.
@@ -512,6 +546,8 @@ export struct ModsStatus {
     load-failed: bool,
     // One of them is being changed.
     busy: bool,
+    // It is one that the user has chosen, which may not be in the list yet.
+    adding: bool,
     current: string,
     // Like the one of Join.
     progress: float,

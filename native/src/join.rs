@@ -238,6 +238,52 @@ impl Ui {
         });
     }
 
+    /// From a shortcut: enters without asking anything, unless something is
+    /// missing.
+    pub fn play_now(&self, address: &str) {
+        if self.is_launching() || self.blocked_by_game() {
+            return self.bring_to_front();
+        }
+        info!("Entering {address} from a shortcut");
+        self.play_address(address);
+        let server = {
+            let state = self.state.borrow();
+            let server = state.joining.as_ref().map(|joining| joining.server);
+            server
+                .map(|index| (index, state.servers[index].host.clone(), state.servers[index].port))
+        };
+        let Some((server, host, port)) = server else { return self.bring_to_front() };
+        // Whether it has a password is only known by asking it.
+        std::thread::spawn(move || {
+            let info = net::resolve(&host, port).and_then(net::ask_info);
+            with_ui(move |ui| ui.play_answered(server, info));
+        });
+    }
+
+    /// Without an answer, the game tries it on its own.
+    fn play_answered(&self, server: usize, info: Option<net::Info>) {
+        let Some(window) = self.window.upgrade() else { return };
+        let lacks_password = {
+            let mut state = self.state.borrow_mut();
+            let is_same = |joining: &Joining| joining.server == server && !joining.launching;
+            // The user closed the window, or is already entering.
+            if !window.get_join_open() || !state.joining.as_ref().is_some_and(is_same) {
+                return;
+            }
+            if let Some(info) = &info {
+                state.servers[server].update(info);
+            }
+            state.servers[server].password && !state.passwords.contains_key(&server)
+        };
+        self.refresh_join();
+        if !lacks_password {
+            self.launch();
+        }
+        if !self.is_launching() {
+            self.show_if_away();
+        }
+    }
+
     fn launch(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let texts = window.global::<App>().get_texts();
@@ -364,7 +410,11 @@ impl Ui {
         match result {
             Ok((game_dir, started)) => {
                 window.set_join_open(false);
-                window.window().set_minimized(true);
+                if self.hidden.get() {
+                    self.wait_in_tray();
+                } else {
+                    window.window().set_minimized(true);
+                }
                 {
                     let mut state = self.state.borrow_mut();
                     state.playing = true;
@@ -388,6 +438,7 @@ impl Ui {
                     join.action = action;
                 });
                 window.set_join_open(true);
+                self.show_if_away();
             }
         }
     }
@@ -408,10 +459,13 @@ impl Ui {
             }
         };
         self.save_later();
-        self.keep_chat(closed.lasted);
+        let chat = self.keep_chat(closed.lasted);
         self.refresh_selection();
-        self.bring_to_front();
-        self.explain_close(closed, game_dir);
+        // A launcher that was only opened to play leaves with the game.
+        if !self.hidden.get() {
+            self.bring_to_front();
+        }
+        self.explain_close(closed, game_dir, chat);
     }
 
     /// Returns false when the game is not there.

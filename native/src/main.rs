@@ -1,6 +1,7 @@
 //! The launcher: one process, one window and no installer.
 #![windows_subsystem = "windows"]
 
+mod archives;
 mod args;
 mod catalog;
 mod clone;
@@ -25,6 +26,7 @@ mod logger;
 mod mods;
 mod net;
 mod omp_client;
+mod own_mods;
 mod packages;
 mod profiles;
 mod running;
@@ -32,6 +34,7 @@ mod samp;
 mod samp_settings;
 mod screen;
 mod settings;
+mod shortcut;
 mod store;
 mod system;
 mod text;
@@ -299,6 +302,8 @@ struct Ui {
     chats_timer: slint::Timer,
     /// The name of the executable changed, and the user was not told yet.
     custom_exe_edited: Cell<bool>,
+    /// The launcher was opened by a shortcut, and its window was not needed yet.
+    hidden: Cell<bool>,
 }
 
 thread_local! {
@@ -700,6 +705,32 @@ impl Ui {
         self.show_toast(Notice::Done, |texts| texts.done_info_copied);
     }
 
+    /// Only the address goes in it: the nickname, the profile and the password
+    /// are the ones that the launcher has when it is used.
+    fn create_shortcut(&self) {
+        let server = {
+            let state = self.state.borrow();
+            let Some(index) = state.selected else { return };
+            let server = &state.servers[index];
+            // The public list may have anything.
+            favorites::parse_address(&server.key())
+                .map(|(host, port)| (server.hostname.clone(), format!("{host}:{port}")))
+        };
+        let Some((name, address)) = server else {
+            return self.show_toast(Notice::Warning, |texts| texts.error_shortcut);
+        };
+        std::thread::spawn(move || {
+            let result = shortcut::create(&name, &address);
+            with_ui(move |ui| match result {
+                Ok(_) => ui.show_toast(Notice::Done, |texts| texts.done_shortcut),
+                Err(error) => {
+                    log::warn!("Could not create the shortcut: {error}");
+                    ui.show_toast(Notice::Warning, |texts| texts.error_shortcut);
+                }
+            });
+        });
+    }
+
     fn add_address(&self, address: &str) {
         let Some(window) = self.window.upgrade() else { return };
         let Some((host, port)) = favorites::parse_address(address) else {
@@ -727,12 +758,47 @@ impl Ui {
 
     fn bring_to_front(&self) {
         let Some(window) = self.window.upgrade() else { return };
+        if self.hidden.replace(false) {
+            screen::center(&window);
+            if let Err(error) = window.show() {
+                log::warn!("The window could not be shown: {error}");
+            }
+            let _ = self.commands.send(Command::Pause(false));
+            self.go_online();
+        }
         window.window().with_winit_window(|window| {
             tray::remove(window);
             window.set_visible(true);
         });
         window.window().set_minimized(false);
         window.window().with_winit_window(|window| window.focus_window());
+    }
+
+    /// What only matters to a window that can be seen.
+    fn go_online(&self) {
+        self.look_for_mod_updates();
+        updates::check();
+        load_list();
+    }
+
+    /// The user did not see the window because of a shortcut, and has to.
+    fn show_if_away(&self) {
+        let is_minimized =
+            self.window.upgrade().is_some_and(|window| window.window().is_minimized());
+        if self.hidden.get() || is_minimized {
+            self.bring_to_front();
+        }
+    }
+
+    /// Like `hide_in_tray`, for a window that was never shown.
+    fn wait_in_tray(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        window.window().with_winit_window(|window| {
+            if !tray::add(window) {
+                log::warn!("There is no place for the icon: the launcher cannot be seen");
+            }
+        });
+        slint::Timer::single_shot(MINIMIZE_TIME, game::release_memory);
     }
 
     /// While the user plays, a minimized launcher is only an icon next to the clock.
@@ -752,6 +818,14 @@ impl Ui {
                 log::warn!("There is no place for the icon: the launcher stays in the taskbar");
             }
         });
+    }
+
+    /// From another launcher, which leaves it to this one.
+    fn open_message(&self, message: &str) {
+        match message.strip_prefix(args::PLAY) {
+            Some(address) => self.play_now(address.trim()),
+            None => self.open_link(message),
+        }
     }
 
     /// From a link, or from opening the launcher again.
@@ -876,8 +950,19 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         return Ok(());
     }
-    let link = args.link.unwrap_or_default();
-    if !args.new_instance && links::send_to_open_launcher(&link) {
+    let play = match args.play() {
+        Some(Err(error)) => {
+            show_message(&error);
+            return Ok(());
+        }
+        play => play.and_then(Result::ok),
+    };
+    let is_hidden = play.is_some();
+    let message = match play {
+        Some(address) => format!("{} {address}", args::PLAY),
+        None => args.link.unwrap_or_default(),
+    };
+    if !args.new_instance && links::send_to_open_launcher(&message) {
         return Ok(());
     }
 
@@ -942,6 +1027,7 @@ fn main() -> Result<(), slint::PlatformError> {
         covers_timer: slint::Timer::default(),
         chats_timer: slint::Timer::default(),
         custom_exe_edited: Cell::new(false),
+        hidden: Cell::new(is_hidden),
     });
     window.set_servers(ui.servers.clone().into());
     window.set_players(ui.players.clone().into());
@@ -969,20 +1055,22 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.resolve_saved();
     ui.watch_open_game();
     ui.check_mods();
-    ui.look_for_mod_updates();
 
     updates::remove_old();
-    updates::check();
-    load_list();
+    if is_hidden {
+        let _ = ui.commands.send(Command::Pause(true));
+    } else {
+        ui.go_online();
+    }
     std::thread::spawn(move || {
         let _ = net::run(receiver, |replies| with_ui(move |ui| ui.apply(replies)));
     });
 
     screen::center(&window);
     // The window has to exist to be brought to the front.
-    let _ = slint::invoke_from_event_loop(move || with_ui(move |ui| ui.open_link(&link)));
-    std::thread::spawn(|| links::listen(|link| with_ui(move |ui| ui.open_link(&link))));
-    let result = window.run();
+    let _ = slint::invoke_from_event_loop(move || with_ui(move |ui| ui.open_message(&message)));
+    std::thread::spawn(|| links::listen(|message| with_ui(move |ui| ui.open_message(&message))));
+    let result = if is_hidden { slint::run_event_loop_until_quit() } else { window.run() };
     ui.state.borrow_mut().save();
     log::info!("Launcher closed");
     result
@@ -1079,6 +1167,12 @@ fn connect_window(window: &MainWindow) {
     });
     window.on_close_window(|| {
         let _ = slint::quit_event_loop();
+    });
+    // From the taskbar or the keyboard. Without a window to begin with, hiding
+    // it would not be enough to leave.
+    window.window().on_close_requested(|| {
+        let _ = slint::quit_event_loop();
+        slint::CloseRequestResponse::HideWindow
     });
 }
 
@@ -1206,6 +1300,8 @@ fn connect_list(window: &MainWindow, ui: &Rc<Ui>) {
     window.on_move_favorite(move |step| handler.move_favorite(step));
     let handler = ui.clone();
     window.on_copy_info(move || handler.copy_info());
+    let handler = ui.clone();
+    window.on_create_shortcut(move || handler.create_shortcut());
     let handler = ui.clone();
     window.on_address_copied(move || {
         handler.show_toast(Notice::Done, |texts| texts.done_address_copied);

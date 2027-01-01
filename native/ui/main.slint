@@ -1,17 +1,17 @@
 import { ListView } from "std-widgets.slint";
 import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
-import { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModAction, ModCategory, ModRow, ModsStatus, ModState, NicknameField, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, NicknameField, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, Tab, TextButton, Texts, Theme, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 import { AddWindow, CrashWindow, FilterWindow, JoinWindow, LinkWindow, ResetWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
 import { DeleteWindow, GalleryWindow } from "gallery.slint";
-import { ModActionWindow, ModsNoticeWindow, ModsView, ModWindow } from "mods.slint";
+import { ModActionWindow, ModsNoticeWindow, ModsView, ModWindow, OwnModWindow } from "mods.slint";
 import { CloneWindow, ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
-export { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Install, Join, JoinAction, ModAction, ModCategory, ModRow, ModsStatus, ModState, ProfileRow, SampSettings, Selected, ServerRow, Shot, Texts, Update }
+export { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Install, Join, JoinAction, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, ProfileRow, SampSettings, Selected, ServerRow, Shot, Texts, Update }
 
 export enum Notice { done, removed, warning }
 
-export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, mod-action, mods-notice, update, crash, clone, gallery, reset }
+export enum Dialog { none, filter, add, link, settings, profile, install, components, mod, mod-action, mods-notice, own-mod, update, crash, clone, gallery, reset }
 
 component SortHeader inherits Rectangle {
     in property <image> icon;
@@ -514,7 +514,12 @@ export component MainWindow inherits Window {
         }
     }
     // What was under the mouse may not be there anymore.
-    changed dialog => { App.tip = ""; }
+    changed dialog => {
+        App.tip = "";
+        if (root.dialog != Dialog.own-mod) {
+            root.own-mod-closed();
+        }
+    }
     changed join-open => { App.tip = ""; }
     changed tab => { App.tip = ""; }
 
@@ -557,6 +562,8 @@ export component MainWindow inherits Window {
     in-out property <ModRow> shown-mod;
     // The one to install or uninstall.
     in-out property <ModRow> asked-mod;
+    in-out property <OwnMod> own-mod;
+    in-out property <string> own-mod-name;
     in-out property <ModAction> asked-action;
     // It is shown before installing the first one.
     in-out property <bool> mods-notice-asks;
@@ -618,6 +625,7 @@ export component MainWindow inherits Window {
     callback clear-recent;
     callback move-favorite(int);
     callback copy-info;
+    callback create-shortcut;
     callback address-copied;
     callback open-filter;
     callback filter-toggled(int);
@@ -644,6 +652,11 @@ export component MainWindow inherits Window {
     callback disable-mod(string);
     callback install-mod(string);
     callback accept-mods-notice;
+    callback choose-own-mod;
+    callback own-mod-renamed(string);
+    callback install-own-mod;
+    // It was installed, or the user does not want it.
+    callback own-mod-closed;
     callback uninstall-mod(string);
     callback show-mod(ModRow);
     callback retry-mods;
@@ -746,8 +759,8 @@ export component MainWindow inherits Window {
     }
     private property <length> menu-width: max(
         max(add-text.preferred-width, remove-text.preferred-width),
-        copy-text-width.preferred-width) + 53px;
-    private property <length> menu-height: (root.can-move ? 5 : 3) * 30px + 6px;
+        max(copy-text-width.preferred-width, shortcut-text.preferred-width)) + 53px;
+    private property <length> menu-height: (root.can-move ? 6 : 4) * 30px + 6px;
 
     // The longest texts of the menu.
     add-text := Label {
@@ -765,6 +778,12 @@ export component MainWindow inherits Window {
     copy-text-width := Label {
         visible: false;
         text: App.texts.copy-info;
+        font-size: 14px;
+    }
+
+    shortcut-text := Label {
+        visible: false;
+        text: App.texts.create-shortcut;
         font-size: 14px;
     }
 
@@ -805,6 +824,11 @@ export component MainWindow inherits Window {
                     text: App.texts.copy-info;
                     icon: @image-url("icons/ip.svg");
                     clicked => { root.copy-info(); }
+                }
+                MenuItem {
+                    text: App.texts.create-shortcut;
+                    icon: @image-url("icons/exe.svg");
+                    clicked => { root.create-shortcut(); }
                 }
                 if root.can-move: MenuItem {
                     text: App.texts.move-up;
@@ -1670,6 +1694,7 @@ export component MainWindow inherits Window {
             root.mods-notice-asks = false;
             root.dialog = Dialog.mods-notice;
         }
+        choose-own => { root.choose-own-mod(); }
     }
 
     if root.join-open: JoinWindow {
@@ -1853,6 +1878,19 @@ export component MainWindow inherits Window {
             root.tab = 4;
             root.tab-changed(4);
         }
+    }
+
+    if root.dialog == Dialog.own-mod: OwnModWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        mod: root.own-mod;
+        name <=> root.own-mod-name;
+        status: root.mods-status;
+        close => { root.dialog = Dialog.none; }
+        renamed(name) => { root.own-mod-renamed(name); }
+        install => { root.install-own-mod(); }
     }
 
     if root.dialog == Dialog.mods-notice: ModsNoticeWindow {

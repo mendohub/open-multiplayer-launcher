@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use log::{info, warn};
@@ -424,11 +425,16 @@ impl Ui {
     }
 
     /// Tells the user why the game closed, when it was not on purpose.
-    pub fn explain_close(&self, closed: Closed, game_dir: PathBuf) {
+    /// `chat` is what is being saved, if anything.
+    pub fn explain_close(&self, closed: Closed, game_dir: PathBuf, chat: Option<JoinHandle<()>>) {
         std::thread::spawn(move || {
             let cause = Cause::of(&closed, &game_dir, &packages::installed(&game_dir));
             if cause.is_failure() {
                 info!("Cause of the failure: {cause:?}");
+            }
+            // The launcher may be closed after this.
+            if chat.is_some_and(|chat| chat.join().is_err()) {
+                warn!("The chat could not be saved");
             }
             with_ui(move |ui| ui.show_close(LastClose { when: logger::now(), closed, cause }));
         });
@@ -451,6 +457,10 @@ impl Ui {
                 lasted: texts::duration(last.closed.lasted.as_secs()).into(),
             });
             window.set_dialog(Dialog::Crash);
+            self.show_if_away();
+        } else if self.hidden.get() {
+            // It was only opened to play.
+            let _ = slint::quit_event_loop();
         }
         self.state.borrow_mut().last_close = Some(last);
     }
