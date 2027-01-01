@@ -8,6 +8,24 @@ This file contains **permanent working rules**, technical conventions, and safet
 
 The fork may diverge from the upstream repository. Before applying a rule to a path, dependency, or implementation, verify that it still exists in the current checkout.
 
+### Where to find everything
+
+`docs/dev/` explains the code. Open only the page that the task needs:
+
+| Page | For |
+|---|---|
+| [docs/dev/README.md](./docs/dev/README.md) | **Start here.** Which file to open for each task |
+| [docs/dev/recipes.md](./docs/dev/recipes.md) | Typical changes, step by step |
+| [docs/dev/architecture.md](./docs/dev/architecture.md) | How the parts work together: threads, state, flows |
+| [docs/dev/modules.md](./docs/dev/modules.md) | What each Rust file does, and functions to reuse |
+| [docs/dev/interface.md](./docs/dev/interface.md) | Slint: files, components, colors, dialogs, tabs |
+| [docs/dev/data.md](./docs/dev/data.md) | Files, formats, registry, command line, network |
+| [docs/dev/testing.md](./docs/dev/testing.md) | Building and testing, also in the real window and for Windows 7 |
+| [docs/dev/pitfalls.md](./docs/dev/pitfalls.md) | Known mistakes, and decisions already made |
+| [docs/publicar.md](./docs/publicar.md) | Publishing versions and mods (Spanish) |
+
+Keep them true: a change that makes one of them wrong includes its correction. `native/tests/docs.rs` checks that the files, names and links in them exist, and that every source file is in `modules.md` or `interface.md`.
+
 ## 2. Known architecture
 
 The launcher is a single native executable, portable and without an installer or a webview:
@@ -18,13 +36,13 @@ The launcher is a single native executable, portable and without an installer or
 
 Known main areas:
 
-- `native/src/main.rs`: state, server list and window. Every other module has a comment at the top that says what it does: `join`, `game`, `inject` and `files` start the game; `net` has the public list and the queries; `store` saves the settings; `profiles` has the copies of the game and `samp` installs SA-MP in them; `github` reads the releases of this fork, `updates` replaces the launcher, and `catalog`, `packages` and `mods` have the mods; `settings`, `favorites`, `filter`, `links` and `args` are the rest of the features.
+- `native/src/main.rs`: state, server list and window. Every other module has a comment at the top that says what it does, and all of them are in [docs/dev/modules.md](./docs/dev/modules.md).
 - `native/src/texts.rs`: texts in every language.
 - `native/ui/`: interface (`main.slint`, `dialogs.slint`, `common.slint`), icons and fonts.
 - `native/vendor/i-slint-renderer-software`: copy of the Slint renderer with patches marked `samp-launcher patch`. Keep its licenses, and update it together with Slint.
 - `native/vendor/windows-link`: copy of the crate that asks Windows for functions, with patches marked the same way so nothing that Windows 7 lacks is needed to open the launcher. A function that only exists since Windows 8 has to be looked for with `GetProcAddress`, with an alternative.
 
-The previous launcher (Tauri 1, React) is only in the upstream repository. Do not assume the fork retains this exact structure. Confirm actual paths with targeted searches before editing.
+The previous launcher (Tauri 1, React) is only in the upstream repository. Confirm actual paths with targeted searches before editing.
 
 ## 3. Main rule: investigate only what is necessary
 
@@ -94,7 +112,7 @@ The launcher must stay 100% portable: everything it needs is inside the executab
 - Avoid concatenating paths or system commands with external data. Use path and process APIs with separate arguments, and validate values before using them.
 - Do not download or execute binaries, scripts, or updates without verifying the existing trust flow.
 - Do not expand registry or filesystem access beyond what is strictly necessary.
-- Updates and mods only come from the repositories in `native/src/github.rs` (the ones of this fork, and the ones of the authors that are listed there), never from the ones of open.mp, and are only used if their SHA-256 matches. They stay optional: automatic updates are off by default.
+- Updates and mods only come from the repositories in `native/src/github.rs` (the ones of this fork, and the ones of the authors that are listed there), never from the ones of open.mp, and are only used if their SHA-256 matches. They stay optional: automatic updates are off by default. The only exception is a mod from a file that the user chooses in their computer (`own_mods.rs`): nobody has checked it, so the launcher says so, and it can never replace `gta_sa.exe` or `samp.dll`.
 - Do not log server passwords, sensitive arguments, or private content.
 
 ## 9. Small, maintainable changes
@@ -119,10 +137,10 @@ Every text is in `native/src/texts.rs`, and is declared in the `Texts` struct of
 
 ## 11. Commands and validation
 
-From `native/`:
+From `native/`, adding `--target i686-pc-windows-msvc` to `check`, `test` and `run`, because the launcher is 32-bit:
 
 - `cargo check`: fastest way to check a change, in Rust or in the interface.
-- `cargo test`: tests. `-- --include-ignored` adds the ones that download `omp-client.dll` and SA-MP.
+- `cargo test`: tests, and the check of the documentation. `-- --ignored NAME` runs one of those that need the internet or this computer: see [docs/dev/testing.md](./docs/dev/testing.md).
 - `cargo run`: builds and opens the launcher.
 - `cargo fmt`: formats the code.
 

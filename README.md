@@ -11,7 +11,7 @@
 [![Compilación](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=compilaci%C3%B3n)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
 ![Windows 7/10/11](https://img.shields.io/badge/Windows-7%2F10%2F11-897AF1?style=flat-square)
 ![Rust](https://img.shields.io/badge/hecho%20con-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
-![Portable](https://img.shields.io/badge/portable-14%2C4%20MB-897AF1?style=flat-square)
+![Portable](https://img.shields.io/badge/portable-15%2C7%20MB-897AF1?style=flat-square)
 [![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
 
 [**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) · [Instalación](#descarga-e-instalación) · [Funciones](#funciones) · [Rendimiento](#rendimiento) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
@@ -86,7 +86,7 @@ Así quedan más memoria y más procesador libres para el juego:
 | **Procesador** con la lista abierta | 1,4 % | **0,1 %** | 10 veces menos |
 | **Procesador** minimizado | 0,5 % | **0 %** | |
 | **Procesos** | 7 | **1** | |
-| **Ejecutable** | 8,9 MB, y usa WebView2 | 14,4 MB, sin nada más | |
+| **Ejecutable** | 8,9 MB, y usa WebView2 | 15,7 MB, sin nada más | |
 
 ## Descarga e instalación
 
@@ -240,6 +240,8 @@ Ten una copia del juego para cada cosa y cambia de una a otra con un botón. Par
 
 Cada mod muestra su portada, su información y las versiones de SA-MP compatibles, y todos están ordenados por categorías. Si necesita otro y no lo tienes, se instalan los dos; si ya lo tienes, en cualquier versión, se queda como está. Al desinstalarlo, vuelven los archivos del juego que había reemplazado. También puedes desactivarlo un tiempo: sus archivos se guardan aparte y vuelven como estaban. Antes del primero, el launcher avisa de los riesgos y pide aceptarlos: los mods se usan bajo tu propia responsabilidad.
 
+Para instalar uno que no está en el catálogo, pulsa **Instalar uno tuyo** y elige su `.zip`, `.7z` o `.rar`. El launcher pone cada archivo en su sitio, muestra cuáles va a reemplazar y qué más necesita el mod, y después lo puedes desactivar o desinstalar como los demás. Nadie ha revisado ese archivo, así que usa solo los que sean de confianza.
+
 <div align="center">
 <img src="./docs/images/es/mods.png" alt="Pestaña Mods, con el catálogo" width="850">
 <br><sub>Los mods se publican en <a href="https://github.com/mendohub/open-multiplayer-launcher-mods">open-multiplayer-launcher-mods</a>.</sub>
@@ -259,7 +261,7 @@ Salta la pantalla de carga del juego, muestra en Discord en qué servidor juegas
 <summary><b>¿Qué archivos crea?</b></summary>
 <br>
 
-Todo queda al lado del ejecutable:
+Todo queda al lado del ejecutable, menos los accesos directos a servidores que crees, que van a tu escritorio:
 
 | Archivo | Contenido |
 |---|---|
@@ -308,10 +310,13 @@ El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de carg
 
 ```text
 omp-launcher [samp://HOST:PORT]
+omp-launcher --play HOST:PORT
 omp-launcher --host HOST --port PORT --name NAME --gamepath PATH [--password PASSWORD] [--no-omp]
 ```
 
-Con todos los datos de un servidor, el juego arranca sin mostrar el launcher.
+`--play` entra a ese servidor con el nombre, el perfil y la contraseña que el launcher tenga guardados para él, y solo muestra su ventana si falta algo. Es lo que usan los accesos directos: haz clic derecho en un servidor y elige **Crear acceso directo**.
+
+Con todos los datos de un servidor, como en la última línea, el juego arranca sin el launcher.
 
 </details>
 
@@ -343,16 +348,19 @@ Durante el desarrollo, desde `native/`:
 .
 ├── build.bat               # Crea portable/omp-launcher.exe
 ├── build_installer.bat     # Crea dist/omp-launcher-VERSION.msi
+├── AGENTS.md               # Reglas para trabajar en el proyecto, también para IA
 ├── docs/                   # Cómo publicar versiones y mods, e imágenes
+│   └── dev/                # Documentación para desarrollar (en inglés)
 ├── installer/              # Definición, textos e imágenes del instalador
 └── native/
     ├── src/                # Lógica del launcher (Rust)
     │   └── texts.rs        # Textos en todos los idiomas
+    ├── tests/              # Comprobación de la documentación y archivos de prueba
     ├── ui/                 # Interfaz (Slint), iconos y fuentes
-    └── vendor/             # Renderizador de Slint, con cambios para un texto más nítido
+    └── vendor/             # Bibliotecas con cambios: texto más nítido y Windows 7
 ```
 
-Para publicar una versión del launcher o un mod, lee [docs/publicar.md](./docs/publicar.md).
+Para entender el código o cambiar algo, empieza por la [documentación para desarrollar](./docs/dev/README.md) (en inglés): qué hace cada archivo, cómo se relacionan las partes y recetas paso a paso. Para publicar una versión del launcher o un mod, lee [docs/publicar.md](./docs/publicar.md).
 
 </details>
 
