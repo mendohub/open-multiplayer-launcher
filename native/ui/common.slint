@@ -4,6 +4,7 @@ export struct ServerRow {
     mode: string,
     players: string,
     max-players: string,
+    language: string,
     omp: bool,
     locked: bool,
     // Bars of the connection, from 4 (good) to 1 (bad). 0: offline, -1: not known yet
@@ -45,6 +46,13 @@ export struct Connection {
     last-y: float,
     top: string,
     middle: string,
+}
+
+// Of the whole public list, whatever the filters show. Empty until it loads.
+export struct Totals {
+    samp: string,
+    omp: string,
+    players: string,
 }
 
 export struct Choice {
@@ -257,6 +265,18 @@ export struct Texts {
     only-with-players: string,
     only-unlocked: string,
     languages: string,
+    server-language: string,
+    server-info: string,
+    website-short: string,
+    refresh-list: string,
+    menu-file: string,
+    menu-view: string,
+    menu-servers: string,
+    menu-tools: string,
+    menu-help: string,
+    menu-import: string,
+    menu-export: string,
+    menu-exit: string,
     clear-filters: string,
     settings: string,
     tab-advanced: string,
@@ -267,8 +287,18 @@ export struct Texts {
     theme-green: string,
     theme-orange: string,
     theme-pink: string,
-    theme-light: string,
-    theme-sand: string,
+    theme-openmp: string,
+    theme-openmp-light: string,
+    theme-mono: string,
+    theme-paper: string,
+    theme-classic: string,
+    theme-classic-dark: string,
+    theme-98: string,
+    theme-olive: string,
+    theme-terminal: string,
+    themes-colors: string,
+    themes-minimal: string,
+    themes-retro: string,
     tab-features: string,
     tab-about: string,
     game-dir: string,
@@ -280,6 +310,12 @@ export struct Texts {
     open-links: string,
     skip-loading: string,
     skip-loading-hint: string,
+    first-person: string,
+    first-person-hint: string,
+    skip-cinematic: string,
+    skip-cinematic-hint: string,
+    field-of-view: string,
+    field-of-view-hint: string,
     auto-update: string,
     auto-update-hint: string,
     auto-mods: string,
@@ -315,6 +351,12 @@ export struct Texts {
     done-links-off: string,
     done-skip-loading-on: string,
     done-skip-loading-off: string,
+    done-field-of-view-on: string,
+    done-field-of-view-off: string,
+    done-first-person-on: string,
+    done-first-person-off: string,
+    done-skip-cinematic-on: string,
+    done-skip-cinematic-off: string,
     done-auto-update-on: string,
     done-auto-update-off: string,
     done-auto-mods-on: string,
@@ -662,7 +704,7 @@ export struct Join {
     action: JoinAction,
 }
 
-export enum Column { name, ping, mode, players }
+export enum Column { name, ping, mode, players, language }
 
 export global App {
     in property <Texts> texts;
@@ -673,6 +715,8 @@ export global App {
     in property <image> logo-large;
     in property <image> omp-icon;
     in property <image> samp-icon;
+    in property <image> omp-small;
+    in property <image> samp-small;
     in property <[string]> recent-nicknames;
     in property <string> version;
 
@@ -689,12 +733,35 @@ export global App {
     in-out property <int> fields-left;
 }
 
-// What changes from one theme to another. The rest only depends on `light`.
+// How a theme draws everything, besides its colors.
+export enum Look {
+    // Boxes and tabs with an outline.
+    outlined,
+    // Without outlines, like the launcher of open.mp.
+    soft,
+    // Almost nothing around the text, and round buttons.
+    plain,
+    // The client of SA-MP: small rows in a table.
+    classic,
+    // The same with edges in relief, like in Windows 98.
+    bevel,
+    // The same as in a console.
+    terminal,
+}
+
+// What changes from one theme to another. The rest only depends on `light` and `look`.
 export struct ThemeColors {
     // Saved as the chosen one: never changes.
     code: string,
     name: string,
+    look: Look,
     light: bool,
+    // Only if it is not the usual one.
+    text: color,
+    // Of the buttons to play and to add a server, if it is a bright one.
+    green: color,
+    // Of the title bar, in `classic` and `bevel`.
+    title: brush,
     // Of the tabs, and of what is selected.
     accent: color,
     // Of what is written over it.
@@ -711,17 +778,23 @@ export struct ThemeColors {
     thumb-hover: color,
 }
 
+export struct ThemeGroup {
+    name: string,
+    first: int,
+    count: int,
+}
+
 // Sizes are the ones of the original UI
 // divided by its 1.15 scale.
 export global Theme {
     // The first one is used until the user chooses another.
     out property <[ThemeColors]> all: [
         {
-            code: "original", name: App.texts.theme-original, light: false,
-            accent: #897AF1, on-accent: #FAFAFA,
-            background: #121116, item: #19181E, input: #0D0C11,
-            button: #272631, button-hover: #353342, row: #2B2A34, border: #2E2C36,
-            outline: #5C596B, thumb: #4C4A59, thumb-hover: #7B7988,
+            code: "original", name: App.texts.theme-original, light: false, green: #7AF1AA,
+            accent: #A594F9, on-accent: #15131F,
+            background: #1A1B1F, item: #232429, input: #151619,
+            button: #2A2B32, button-hover: #373841, row: #2F3039, border: #2F3038,
+            outline: #5C5D69, thumb: #4A4B56, thumb-hover: #777885,
         },
         {
             code: "black", name: App.texts.theme-black, light: false,
@@ -759,80 +832,223 @@ export global Theme {
             outline: #6B5864, thumb: #594852, thumb-hover: #88737F,
         },
         {
-            code: "light", name: App.texts.theme-light, light: true,
+            code: "openmp", name: App.texts.theme-openmp, look: Look.soft, light: false, green: #7AF1AA,
+            accent: #A594F9, on-accent: #15131F,
+            background: #1A1B1F, item: #232429, input: #151619,
+            button: #2A2B32, button-hover: #373841, row: #2F3039, border: #2F3038,
+            outline: #5C5D69, thumb: #4A4B56, thumb-hover: #777885,
+        },
+        {
+            code: "openmp-light", name: App.texts.theme-openmp-light, look: Look.soft, light: true,
             accent: #6552DC, on-accent: #FAFAFA,
-            background: #F1F1F5, item: #FFFFFF, input: #FFFFFF,
-            button: #E3E2EA, button-hover: #D6D4E0, row: #DDDBE7, border: #D3D1DC,
+            background: #EEEEF3, item: #FFFFFF, input: #FFFFFF,
+            button: #E0DFE9, button-hover: #D2D0DE, row: #E4E1F2, border: #D9D7E3,
             outline: #A3A0B2, thumb: #BAB8C6, thumb-hover: #9693A6,
         },
         {
-            code: "sand", name: App.texts.theme-sand, light: true,
-            accent: #A3541A, on-accent: #FAFAFA,
-            background: #EFE8DA, item: #F9F4E9, input: #FDFAF3,
-            button: #E4DAC6, button-hover: #D8CCB4, row: #DFD3BC, border: #D5C9B2,
-            outline: #A89A80, thumb: #BFB196, thumb-hover: #9C8D72,
+            code: "mono", name: App.texts.theme-mono, look: Look.plain, light: false,
+            accent: #F2F2F2, on-accent: #141414,
+            background: #141414, item: #1C1C1C, input: #141414,
+            button: #1F1F1F, button-hover: #303030, row: #222222, border: #2E2E2E,
+            outline: #5A5A5A, thumb: #444444, thumb-hover: #6E6E6E,
         },
+        {
+            code: "paper", name: App.texts.theme-paper, look: Look.plain, light: true,
+            accent: #1A1A1A, on-accent: #FFFFFF,
+            background: #FFFFFF, item: #F6F6F6, input: #FFFFFF,
+            button: #F0F0F0, button-hover: #E2E2E2, row: #F2F2F2, border: #E2E2E2,
+            outline: #9A9A9A, thumb: #C4C4C4, thumb-hover: #8F8F8F,
+        },
+        {
+            code: "classic", name: App.texts.theme-classic, look: Look.classic, light: true, text: #000000,
+            title: @linear-gradient(180deg, #FFFFFF 0%, #DCE3EC 100%),
+            accent: #1F5FBF, on-accent: #FFFFFF,
+            background: #F0F0F0, item: #F0F0F0, input: #FFFFFF,
+            button: #E4E4E4, button-hover: #D3E5F6, row: #D9E8F7, border: #B4B4B4,
+            outline: #8A8A8A, thumb: #C2C2C2, thumb-hover: #9A9A9A,
+        },
+        {
+            code: "classic-dark", name: App.texts.theme-classic-dark, look: Look.classic, light: false,
+            title: @linear-gradient(180deg, #414A58 0%, #2C323C 100%),
+            accent: #F5A04A, on-accent: #14171C,
+            background: #2A2F38, item: #262B33, input: #181C22,
+            button: #343B46, button-hover: #424B58, row: #35404E, border: #454E5B,
+            outline: #6A7482, thumb: #566070, thumb-hover: #7C8798,
+        },
+        {
+            code: "98", name: App.texts.theme-98, look: Look.bevel, light: true, text: #000000,
+            title: @linear-gradient(90deg, #000080 0%, #1084D0 100%),
+            accent: #000080, on-accent: #FFFFFF,
+            background: #C0C0C0, item: #C0C0C0, input: #FFFFFF,
+            button: #C0C0C0, button-hover: #CECECE, row: #E2E6F2, border: #808080,
+            outline: #808080, thumb: #C0C0C0, thumb-hover: #CECECE,
+        },
+        {
+            code: "olive", name: App.texts.theme-olive, look: Look.bevel, light: false,
+            title: @linear-gradient(180deg, #5A6750 0%, #3E4837 100%),
+            accent: #D2C25C, on-accent: #1E231B,
+            background: #3E4837, item: #3E4837, input: #2B3226,
+            button: #434E3C, button-hover: #4A5641, row: #434E3C, border: #59664F,
+            outline: #7C8A70, thumb: #4A5641, thumb-hover: #5A6750,
+        },
+        {
+            code: "terminal", name: App.texts.theme-terminal, look: Look.terminal, light: false, text: #A6F5BE,
+            accent: #4DFF88, on-accent: #04120A,
+            background: #050A06, item: #07100A, input: #030704,
+            button: #0C1C11, button-hover: #143620, row: #0F2616, border: #1E5A30,
+            outline: #2E8A49, thumb: #1F6B38, thumb-hover: #35A357,
+        },
+    ];
+    // How they are shown to choose one: each group has the next ones.
+    out property <[ThemeGroup]> groups: [
+        { name: App.texts.themes-colors, first: 0, count: 6 },
+        { name: App.texts.themes-minimal, first: 6, count: 4 },
+        { name: App.texts.themes-retro, first: 10, count: 5 },
     ];
     in property <int> current;
     private property <ThemeColors> colors: root.all[root.current];
     private property <bool> light: root.colors.light;
 
+    out property <Look> look: root.colors.look;
+    private property <bool> usual: root.look == Look.outlined;
+    private property <bool> bright: root.colors.green.alpha > 0;
+    // Of the first themes, which write with darker grays.
+    private property <bool> dim: root.usual && !root.bright;
+    out property <bool> bevel: root.look == Look.bevel;
+    // With everything in the place where the client of SA-MP had it: see `classic.slint`.
+    out property <bool> client: root.look == Look.classic;
+    // Without any round corner, the ones of the window too.
+    out property <bool> square: root.bevel || root.look == Look.terminal;
+    // Like an old program: a table with small rows, and small texts.
+    out property <bool> dense: root.square || root.look == Look.classic;
+    // With a title bar of another color.
+    out property <bool> titled: root.bevel || root.look == Look.classic;
+    // What is selected is filled with the accent.
+    private property <bool> filled: root.square || (root.client && root.light);
+    // The ones of Windows, but for the usual one, which is in the launcher.
+    out property <string> font: root.titled ? "Tahoma" : root.look == Look.terminal ? "Consolas" : "Montserrat";
+
+    public pure function text-of(colors: ThemeColors) -> color {
+        return colors.text.alpha > 0 ? colors.text : colors.light ? #1C1B22 : #FAFAFA;
+    }
+
     out property <color> accent: root.colors.accent;
     out property <color> on-accent: root.colors.on-accent;
     out property <color> background: root.colors.background;
-    out property <color> text: root.light ? #1C1B22 : #FAFAFA;
-    out property <color> text-dim: root.light ? #00000073 : #FFFFFF40;
-    out property <color> icon: root.light ? #00000080 : #FFFFFF60;
-    // Of what is written over `green` or `danger`.
+    out property <color> text: root.text-of(root.colors);
+    out property <color> text-dim: root.dim ? #FFFFFF40 : root.text.with-alpha(0.6);
+    out property <color> icon: root.dim ? #FFFFFF60 : root.text.with-alpha(0.65);
+    // Of what is written over `danger`.
     out property <color> on-color: #FAFAFA;
     // Of the icon that joins a server.
-    out property <color> play: root.light ? #23853A : #5DCF49;
-    // Of the buttons to play and to add a server.
-    out property <color> green: #2D6A3A;
-    out property <color> green-hover: #37824A;
+    out property <color> play: root.light ? (root.bevel ? #0A5C1C : #23853A) : root.bevel ? #A8E68C : #5DCF49;
+    // Of the buttons to play and to add a server. Some themes only color what
+    // is written over them.
+    out property <color> green: root.bevel ? root.button : root.look == Look.plain || root.look == Look.terminal ? root.accent
+        : root.bright ? root.colors.green : #2D6A3A;
+    out property <color> green-hover: root.bevel ? root.button-hover : root.look == Look.plain || root.look == Look.terminal ? root.accent.with-alpha(0.85)
+        : root.bright ? root.colors.green.mix(#FFFFFF, 0.75) : #37824A;
+    out property <color> on-green: root.bevel ? root.play : root.look == Look.plain || root.look == Look.terminal ? root.on-accent
+        : root.bright ? #12291C : #FAFAFA;
+    // Whether those buttons fade when they cannot be pressed.
+    out property <bool> fades: !root.dim;
+    // Around the profile in use.
+    out property <color> in-use: root.bevel ? root.play : root.green;
     // Of the buttons that delete.
     out property <color> danger: #9a3030;
     out property <color> danger-hover: #b03a3a;
     // Of what adds a server to the favorites.
     out property <color> favorite: root.light ? #D0302A : #EB4034;
-    out property <color> favorite-box: root.light ? #B3403C : #6A2021;
-    out property <color> placeholder: root.light ? #66646F : #909090;
+    private property <bool> gray-favorite: root.square || root.look == Look.plain;
+    out property <color> favorite-box: root.gray-favorite ? root.button : root.light ? #B3403C : #6A2021;
+    out property <color> on-favorite: root.gray-favorite ? root.favorite : #ffffffdd;
+    out property <color> placeholder: root.dim ? #909090 : root.text.with-alpha(0.7);
     // Of the numbers that are only there to be looked for.
-    out property <color> faint: root.light ? #74727E : #6c6c6c;
+    out property <color> faint: root.dim ? #6c6c6c : root.text.with-alpha(0.6);
     out property <color> item: root.colors.item;
     out property <color> button: root.colors.button;
     out property <color> button-hover: root.colors.button-hover;
     out property <color> input: root.colors.input;
     out property <color> row: root.colors.row;
     // Behind the selected server.
-    out property <color> selected: root.light ? root.colors.accent.with-alpha(0.18) : root.colors.input;
-    // Around the boxes.
+    out property <color> selected: root.filled ? root.accent
+        : root.dim ? root.input : root.accent.with-alpha(root.look == Look.plain ? 0.12 : 0.2);
+    out property <color> on-selected: root.filled ? root.on-accent : root.text;
+    // Of the lines, and around the windows.
     out property <color> border: root.colors.border;
+    // Around the boxes and the buttons: some themes do not have any.
+    out property <color> edge: root.look == Look.soft || root.look == Look.plain ? transparent : root.border;
+    // Of the list of servers, and of the small ones next to it.
+    out property <color> list: root.usual ? root.item : root.dense ? root.input : transparent;
+    out property <color> side-list: root.look == Look.soft ? root.item : root.list;
+    // Of a server, without the mouse over it.
+    public pure function row-color(odd: bool, offline: bool) -> color {
+        return root.usual ? root.row.with-alpha(offline ? 0.2 : 0.5)
+            : root.look == Look.soft ? root.item
+            : root.dense && odd ? root.text.with-alpha(0.05) : transparent;
+    }
+    // Each server fills its row, without a space to the next one.
+    out property <bool> joined-rows: root.dense || root.look == Look.plain;
+    // Of the title bar, and what is written over it.
+    out property <brush> title: root.colors.title;
+    out property <color> on-title: root.titled && !(root.client && root.light) ? #FFFFFF : root.text;
+    // Of the tabs.
+    out property <color> on-tab: root.look == Look.terminal ? root.on-accent : root.accent;
+    out property <float> tab-opacity: root.usual ? 0.5 : root.dense ? 0.85 : 0.65;
+    public pure function tab-color(selected: bool, hovered: bool) -> color {
+        return root.usual ? root.item
+            : root.look == Look.soft ? (selected ? root.accent.with-alpha(0.2) : hovered ? root.item : transparent)
+            : root.look == Look.plain ? transparent
+            : root.bevel ? (hovered && !selected ? root.button-hover : root.button)
+            : selected ? (root.look == Look.terminal ? root.accent : root.input) : hovered ? root.button-hover : root.button;
+    }
+    public pure function tab-edge(selected: bool, hovered: bool) -> color {
+        return root.bevel || root.edge.alpha == 0 ? transparent
+            : selected ? root.accent : hovered ? root.button-hover : root.border;
+    }
+    // Of the icons of the client of SA-MP, which were not gray.
+    out property <color> tool-yellow: root.light ? #A87400 : #F2D04B;
+    out property <color> tool-green: root.light ? #3F8A14 : #7FC241;
+    out property <color> tool-blue: root.light ? #1F6FBF : #6FB3F2;
+    out property <color> tool-red: root.light ? #C62B22 : #E5534B;
+    // The edges in relief.
+    out property <color> relief-light: root.light ? #FFFFFF : #8A987E;
+    out property <color> relief-dark: root.light ? #7B7B7B : #2A3125;
+    out property <color> relief-darkest: root.light ? #1A1A1A : #181D15;
     // Around the switches and what can be marked.
     out property <color> outline: root.colors.outline;
     out property <color> thumb: root.colors.thumb;
     out property <color> thumb-hover: root.colors.thumb-hover;
+    // Over the gray of Windows 98, the usual ones are not dark enough.
+    private property <bool> on-gray: root.bevel && root.light;
     // Of how something is: fine, to look at, wrong, or off.
-    out property <color> good: root.light ? #17794A : #7af1aa;
-    out property <color> warning: root.light ? #A85A08 : #f5a04a;
+    out property <color> good: root.on-gray ? #0A5C1C : root.light ? #17794A : #7af1aa;
+    out property <color> warning: root.on-gray ? #7A3E00 : root.light ? #A85A08 : #f5a04a;
     out property <color> warning-border: root.light ? #DDB07A : #6B4A2A;
-    out property <color> error: root.light ? #B3261E : #ff7a70;
+    out property <color> error: root.on-gray ? #8E1410 : root.light ? #B3261E : #ff7a70;
     out property <color> error-border: root.light ? #E5B1AC : #5A2A2C;
     out property <color> error-box: root.light ? #FBE6E4 : #2A1518;
     out property <color> off: root.light ? #6F6C7C : #A09EAC;
-    out property <length> row-height: 34px;
+    out property <length> row-height: root.dense ? 22px : 34px;
+    // What a server fills of its row.
+    out property <length> row-box: root.dense ? 22px : root.look == Look.plain ? 33px : root.box;
+    out property <length> text-size: root.dense ? 13px : 14.8px;
+    out property <length> title-size: root.dense ? 13.5px : 15.7px;
     // How long something is pressed before it can be moved.
     out property <duration> hold-time: 200ms;
     // Columns of the servers. The name has the rest.
     out property <length> players-width: 108px;
     out property <length> ping-width: 68px;
     out property <length> box: 28px;
-    out property <length> radius: 4px;
+    out property <length> radius: root.usual ? 4px : root.square ? 0px : root.look == Look.classic ? 2px : 6px;
+    out property <length> box-radius: root.usual ? 6px : root.square ? 0px : root.look == Look.classic ? 2px : 8px;
+    // Half of the height is enough to make it round.
+    out property <length> button-radius: root.look == Look.plain ? 17px : root.radius;
 
     // See `signal` in ServerRow.
     public pure function signal-color(signal: int) -> color {
         return signal == 4 ? root.good
-            : signal == 3 ? (root.light ? #7C7A0A : #d3e36b)
+            : signal == 3 ? (root.on-gray ? #55530A : root.light ? #7C7A0A : #d3e36b)
             : signal == 2 ? root.warning
             : signal == 1 ? (root.light ? #D0302A : #eb4034)
             : root.faint;
@@ -841,9 +1057,58 @@ export global Theme {
 
 export component Label inherits Text {
     color: Theme.text;
-    font-size: 14.8px;
+    font-size: Theme.text-size;
     vertical-alignment: center;
     overflow: elide;
+}
+
+// Edges in relief, over what has them. Only for the themes with `Theme.bevel`.
+export component Bevel inherits Rectangle {
+    in property <bool> sunken;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        height: 1px;
+        background: root.sunken ? Theme.relief-dark : Theme.relief-light;
+    }
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 1px;
+        background: root.sunken ? Theme.relief-dark : Theme.relief-light;
+    }
+
+    Rectangle {
+        x: 1px;
+        y: parent.height - 2px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: root.sunken ? transparent : Theme.relief-dark;
+    }
+
+    Rectangle {
+        x: parent.width - 2px;
+        y: 1px;
+        width: 1px;
+        height: parent.height - 2px;
+        background: root.sunken ? transparent : Theme.relief-dark;
+    }
+
+    Rectangle {
+        x: 0;
+        y: parent.height - 1px;
+        height: 1px;
+        background: root.sunken ? Theme.relief-light : Theme.relief-darkest;
+    }
+
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0;
+        width: 1px;
+        background: root.sunken ? Theme.relief-light : Theme.relief-darkest;
+    }
 }
 
 // The icons are not all square, but they keep their proportions.
@@ -878,7 +1143,7 @@ export component Title inherits HorizontalLayout {
     Label {
         text: root.text;
         color: root.color;
-        font-size: 14px;
+        font-size: min(14px, Theme.text-size);
         font-weight: 600;
     }
 }
@@ -893,7 +1158,7 @@ export component Fact inherits Rectangle {
     height: 54px;
     border-radius: Theme.radius;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.edge;
     background: Theme.item;
 
     VerticalLayout {
@@ -977,9 +1242,9 @@ export component IconBox inherits Rectangle {
 
     width: Theme.box;
     height: Theme.box;
-    border-radius: Theme.radius;
+    border-radius: root.clickable ? Theme.button-radius : Theme.radius;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.edge;
     background: Theme.item;
 
     Icon {
@@ -988,6 +1253,8 @@ export component IconBox inherits Rectangle {
         color: root.icon-color;
         opacity: touch.has-hover ? 0.8 : 1;
     }
+
+    if Theme.bevel && root.clickable: Bevel { sunken: touch.pressed; }
 
     touch := TipArea {
         enabled: root.clickable;
@@ -1006,12 +1273,15 @@ export component SignalBars inherits Rectangle {
     border-radius: Theme.radius;
     background: Theme.row.with-alpha(0.5);
 
+    // How much higher each bar is than the last one.
+    private property <length> step: root.height < Theme.box ? 3px : 4px;
+
     for i in 4: Rectangle {
         x: 5px + i * 5px;
-        y: 22px - self.height;
+        y: round((parent.height + 4 * root.step) / 2 / 1px) * 1px - self.height;
         width: 3px;
-        height: 4px + i * 4px;
-        border-radius: 1px;
+        height: (i + 1) * root.step;
+        border-radius: Theme.square ? 0px : 1px;
         background: i < root.signal ? root.lit : Theme.button;
     }
 }
@@ -1023,14 +1293,16 @@ export component WindowButton inherits Rectangle {
 
     width: 26px;
     height: 26px;
-    border-radius: 2.6px;
-    background: touch.has-hover ? Theme.button : transparent;
+    border-radius: min(2.6px, Theme.radius);
+    background: Theme.bevel ? (touch.has-hover ? Theme.button-hover : Theme.button) : touch.has-hover ? Theme.button : transparent;
 
     Icon {
         source: root.icon;
         size: 15px;
         color: Theme.text;
     }
+
+    if Theme.bevel: Bevel { sunken: touch.pressed; }
 
     touch := TipArea {
         tip: root.tip;
@@ -1046,19 +1318,21 @@ export component Tab inherits Rectangle {
     in property <bool> notice;
     callback clicked;
 
-    private property <color> tone: root.selected ? Theme.accent : Theme.text;
+    private property <color> tone: root.selected ? Theme.on-tab : Theme.text;
 
     height: 30px;
     border-radius: Theme.radius;
     border-width: 1px;
-    border-color: root.selected ? Theme.accent : touch.has-hover ? Theme.button-hover : Theme.border;
-    background: Theme.item;
+    border-color: Theme.tab-edge(root.selected, touch.has-hover);
+    background: Theme.tab-color(root.selected, touch.has-hover);
+
+    if Theme.bevel: Bevel { sunken: root.selected || touch.pressed; }
 
     HorizontalLayout {
         padding-left: 9px;
         padding-right: 9px;
         spacing: 9px;
-        opacity: root.selected ? 1 : 0.5;
+        opacity: root.selected ? 1 : Theme.tab-opacity;
 
         VerticalLayout {
             alignment: center;
@@ -1072,9 +1346,17 @@ export component Tab inherits Rectangle {
         Label {
             text: root.label;
             color: root.tone;
-            font-size: 15.7px;
+            font-size: Theme.title-size;
             font-weight: 600;
         }
+    }
+
+    if Theme.look == Look.plain: Rectangle {
+        x: 9px;
+        y: parent.height - self.height;
+        width: parent.width - 18px;
+        height: 2px;
+        background: root.selected ? Theme.accent : touch.has-hover ? Theme.outline : transparent;
     }
 
     if root.notice: Rectangle {
@@ -1113,9 +1395,11 @@ export component Field inherits Rectangle {
         }
     }
 
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.accent : Theme.border;
+    private property <bool> underlined: Theme.look == Look.plain;
+
+    border-radius: root.underlined ? 0px : Theme.radius;
+    border-width: root.underlined || Theme.bevel ? 0px : 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.edge;
     background: Theme.input;
     clip: true;
 
@@ -1128,12 +1412,20 @@ export component Field inherits Rectangle {
         visible: input.text == "";
     }
 
+    if root.underlined: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: input.has-focus ? Theme.accent : Theme.outline;
+    }
+
+    if Theme.bevel: Bevel { sunken: true; }
+
     input := TextInput {
         x: root.inset;
         width: parent.width - 2 * root.inset;
         height: 100%;
         color: Theme.text;
-        font-size: 14.8px;
+        font-size: Theme.text-size;
         vertical-alignment: center;
         single-line: true;
         input-type: root.input-type;
@@ -1154,8 +1446,8 @@ export component ThinScrollBar inherits Rectangle {
 
     width: 6px;
     visible: root.content > root.height;
-    border-radius: self.width / 2;
-    background: Theme.item;
+    border-radius: Theme.square ? 0px : self.width / 2;
+    background: Theme.bevel ? Theme.row : Theme.list.alpha > 0 ? Theme.item : transparent;
 
     function scroll-to(offset: length) {
         root.offset = clamp(offset, min(root.height - root.content, 0px), 0px);
@@ -1166,8 +1458,10 @@ export component ThinScrollBar inherits Rectangle {
         y: clamp(-root.offset / max(root.ratio, 0.001), 0px, root.height - self.height);
         width: 100%;
         height: root.thumb-height;
-        border-radius: self.width / 2;
+        border-radius: Theme.square ? 0px : self.width / 2;
         background: touch.pressed ? Theme.off : touch.has-hover ? Theme.thumb-hover : Theme.thumb;
+
+        if Theme.bevel: Bevel { }
     }
 
     // Wider than the bar, to make it easier to grab.
@@ -1202,19 +1496,24 @@ export component TextButton inherits Rectangle {
     // When the text is only a symbol.
     in property <string> tip;
     property <length> icon-space: root.icon.width > 0 ? 24px : 0px;
-    property <color> tone: root.danger || root.main ? Theme.on-color : root.text-color;
+    // The bright colors of some themes would call for a button that does nothing.
+    private property <bool> faded: root.main && !root.enabled && Theme.fades;
+    property <color> tone: root.danger ? Theme.on-color : root.faded ? Theme.text : root.main ? Theme.on-green : root.text-color;
     callback clicked;
 
     height: 33px;
     // Never narrower than its text.
     min-width: label.preferred-width + root.icon-space + 24px;
     preferred-width: self.min-width;
-    border-radius: Theme.radius;
-    border-width: root.danger || root.main ? 0px : 1px;
-    border-color: Theme.border;
+    border-radius: Theme.button-radius;
+    border-width: root.danger || root.main || Theme.bevel ? 0px : 1px;
+    border-color: Theme.look == Look.plain ? Theme.outline : Theme.edge;
     background: root.danger ? (touch.has-hover ? Theme.danger-hover : Theme.danger)
+        : root.faded ? Theme.green.with-alpha(0.25)
         : root.main ? (touch.has-hover ? Theme.green-hover : Theme.green)
-        : touch.has-hover ? Theme.button-hover : Theme.button;
+        : touch.has-hover ? Theme.button-hover : Theme.look == Look.plain ? transparent : Theme.button;
+
+    if Theme.bevel: Bevel { sunken: touch.pressed; }
 
     if root.icon-space > 0: Icon {
         x: round((label.x + (label.width - label.preferred-width) / 2 - root.icon-space) / 1phx) * 1phx;
@@ -1248,7 +1547,7 @@ export component Switch inherits Rectangle {
 
     width: 38px;
     height: 22px;
-    border-radius: 11px;
+    border-radius: Theme.dense ? Theme.radius : 11px;
     border-width: 1px;
     border-color: root.checked ? Theme.accent : touch.has-hover ? Theme.placeholder : Theme.outline;
     background: root.checked ? Theme.accent : Theme.input;
@@ -1257,7 +1556,7 @@ export component Switch inherits Rectangle {
         x: root.checked ? parent.width - self.width - 4px : 4px;
         width: 14px;
         height: 14px;
-        border-radius: 7px;
+        border-radius: Theme.dense ? Theme.radius : 7px;
         background: root.checked ? Theme.on-accent : Theme.placeholder;
     }
 
@@ -1310,6 +1609,8 @@ export component PopupList inherits Rectangle {
     border-color: Theme.border;
     background: Theme.item;
 
+    if Theme.bevel: Bevel { }
+
     VerticalLayout {
         padding: 1px;
         for item[i] in root.items: Rectangle {
@@ -1349,9 +1650,9 @@ export component NicknameField inherits Rectangle {
 
     if App.recent-nicknames.length > 0: Rectangle {
         // Inside the outline of the field.
-        x: parent.width - self.width - 1px;
+        x: parent.width - self.width - 2px;
         width: 24px;
-        height: parent.height - 2px;
+        height: parent.height - 4px;
         border-radius: Theme.radius;
         background: Theme.input;
 
@@ -1397,7 +1698,7 @@ export component CheckBox inherits Rectangle {
         x: 0;
         width: 16px;
         height: 16px;
-        border-radius: 3px;
+        border-radius: min(3px, Theme.radius);
         border-width: 1px;
         border-color: touch.has-hover ? Theme.placeholder : Theme.outline;
         background: root.checked ? Theme.accent : Theme.input;
@@ -1421,6 +1722,118 @@ export component CheckBox inherits Rectangle {
     }
 
     touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Of the themes that draw the windows over the launcher like the ones of an old
+// system: the title bar and the relief.
+export component WindowFrame inherits Rectangle {
+    if Theme.titled: Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: 32px;
+        background: Theme.title;
+    }
+
+    if Theme.bevel: Bevel { }
+}
+
+component Total inherits HorizontalLayout {
+    in property <image> picture;
+    in property <image> icon;
+    in property <string> value;
+    in property <string> name;
+
+    spacing: 6px;
+
+    VerticalLayout {
+        alignment: center;
+        if root.picture.width > 0: Image {
+            width: 14px;
+            height: 14px;
+            source: root.picture;
+        }
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            size: 14px;
+            color: Theme.icon;
+        }
+    }
+
+    Label {
+        text: root.value;
+        font-size: min(13px, Theme.text-size);
+        font-weight: 600;
+    }
+
+    Label {
+        text: root.name;
+        color: Theme.placeholder;
+        font-size: min(13px, Theme.text-size);
+    }
+}
+
+component TotalsLine inherits Rectangle {
+    width: 1px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            height: 12px;
+            background: Theme.outline.with-alpha(0.6);
+        }
+    }
+}
+
+// At the bottom of the window.
+export component StatusBar inherits Rectangle {
+    in property <Totals> totals;
+    // While there are no totals.
+    in property <string> message;
+
+    height: Theme.dense ? 24px : 30px;
+    background: Theme.look == Look.plain ? Theme.background : Theme.item;
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.client ? 8px : 14px;
+        padding-right: 14px;
+        padding-top: 1px;
+        spacing: 12px;
+        alignment: start;
+
+        if root.totals.players == "": Label {
+            text: root.message;
+            color: Theme.placeholder;
+            font-size: min(13px, Theme.text-size);
+        }
+
+        if root.totals.players != "": Total {
+            picture: App.samp-small;
+            value: root.totals.samp;
+            name: App.texts.samp-servers;
+        }
+
+        if root.totals.players != "": TotalsLine { }
+
+        if root.totals.players != "": Total {
+            picture: App.omp-small;
+            value: root.totals.omp;
+            name: App.texts.omp-servers;
+        }
+
+        if root.totals.players != "": TotalsLine { }
+
+        if root.totals.players != "": Total {
+            icon: @image-url("icons/players.svg");
+            value: root.totals.players;
+            name: App.texts.players-online;
+        }
+    }
 }
 
 // A window over the launcher. A click outside or Escape close it.
@@ -1467,21 +1880,25 @@ export component Modal inherits Rectangle {
             y: root.box-y;
             width: min(clamp(content.preferred-width, root.box-width, max(root.box-width, root.box-max-width)), root.width - 40px);
             height: content.preferred-height;
-            border-radius: 6px;
+            border-radius: Theme.box-radius;
             background: Theme.background;
             border-width: 1px;
             border-color: Theme.border;
+
+            WindowFrame { }
 
             TouchArea { }
 
             content := VerticalLayout {
                 padding: 15px;
+                padding-top: Theme.titled ? 8px : 15px;
                 spacing: 8px;
 
                 Label {
                     height: 22px;
                     text: root.title;
-                    font-size: 15.7px;
+                    color: Theme.on-title;
+                    font-size: Theme.title-size;
                     font-weight: 600;
                 }
 
@@ -1490,7 +1907,7 @@ export component Modal inherits Rectangle {
 
             WindowButton {
                 x: parent.width - self.width - 11px;
-                y: 13px;
+                y: Theme.titled ? 6px : 13px;
                 icon: @image-url("icons/window_close.svg");
                 tip: App.texts.close;
                 clicked => { root.close(); }

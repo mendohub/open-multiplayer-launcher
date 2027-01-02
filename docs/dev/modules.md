@@ -33,7 +33,8 @@ Every file of `native/src/`, by area. The comment at the top of each file says t
 |---|---|---|
 | `join.rs` | The window to join, what is checked before, and what happens after. Uses the window | `open_join`, `launch`, `play_now`, `game_closed` |
 | `game.rs` | Starts `gta_sa.exe` with its arguments. Detects a wrong one. Model cache of SA-MP | `launch`, `has_wrong_exe` |
-| `inject.rs` | Creates the process suspended and loads DLLs in it. Writes `Patch`es in its memory | `start`, `inject`, `apply` |
+| `inject.rs` | Creates the process suspended and loads DLLs in it. Writes `Patch`es in its memory | `start`, `inject`, `apply`, `apply_all` |
+| `camera.rs` | The cameras of the game: first person, without the cinematic one, and the field of view. See [game.md](./game.md) | `patches`, `apply` |
 | `omp_client.rs` | Makes a patched copy of `omp-client.dll`, only for the exact known build | `PATCHES`, `prepare` |
 | `running.rs` | Finds an open game, waits until it closes, and ends one that stayed without a window | `find`, `Running::wait` |
 | `crash.rs` | Reads the error messages of the game and the event log of Windows | `Watch`, `reported` |
@@ -75,7 +76,7 @@ Every file of `native/src/`, by area. The comment at the top of each file says t
 |---|---|---|
 | `texts.rs` | Every text, in Spanish, Portuguese and English | `load` |
 | `icons.rs` | Scales the images with smoothing, which the renderer does not do | `load`, `cover` |
-| `corners.rs` | Rounded corners in every Windows | `round_by_system`, `cut` |
+| `corners.rs` | Rounded corners in every Windows, or square ones for some themes | `round_by_system`, `cut` |
 | `screen.rs` | Centers the window in the screen, before showing it | `center` |
 | `tray.rs` | The icon next to the clock | `add`, `remove` |
 

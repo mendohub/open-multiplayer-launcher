@@ -80,6 +80,7 @@ fn do_something(&self) {
 4. The interface tells which rows are visible (`visible-changed`) → `Ui::send_visible` → `Command::Visible`. **Only the visible servers and the selected one are asked.**
 5. The replies arrive in batches to `Ui::apply`.
 6. A minimized window sends `Command::Pause(true)`: no queries at all.
+7. The totals at the bottom are of the whole list, whatever the filters show (`Ui::refresh_totals`). Since only the servers on screen are asked, `Ui::refresh_counts` downloads the lists again every 10 minutes, and only takes the players of the rest. Not while the window is minimized.
 
 ## Flow: joining a server
 
@@ -89,6 +90,7 @@ fn do_something(&self) {
    - gets `omp-client.dll` (`ClientFiles::omp_client`) and makes its patched copy (`omp_client::prepare`);
    - starts the game suspended and loads `samp.dll` in it (`inject::start`);
    - writes the patches of the loading screen in memory, if the user wants (`inject::apply`);
+   - changes its cameras in the same way, if the user wants (`camera::apply`);
    - loads `omp-client.dll` once the game is ready (`inject::inject`).
 4. `Ui::launched`: the window minimizes to the tray, and the server goes to recent. On error, the window tells what happened and offers the action that solves it (`JoinAction`).
 5. The same thread waits in `Running::wait` until the game closes. It also closes a game that stayed in memory without a window.

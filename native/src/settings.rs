@@ -8,7 +8,7 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use crate::texts::Language;
 use crate::{
-    favorites, game, links, logger, samp_settings, store, user_files, with_ui, App, Dialog,
+    camera, favorites, game, links, logger, samp_settings, store, user_files, with_ui, App, Dialog,
     MainWindow, Notice, Texts, Theme, Ui,
 };
 
@@ -120,6 +120,68 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
         }
     });
     let handler = ui.clone();
+    window.on_toggle_first_person(move || {
+        let is_on = {
+            let data = &mut handler.state.borrow_mut().store.data;
+            data.first_person = !data.first_person;
+            data.first_person
+        };
+        if let Some(window) = handler.window.upgrade() {
+            window.set_first_person(is_on);
+        }
+        handler.save_later();
+        if is_on {
+            handler.show_toast(Notice::Done, |texts| texts.done_first_person_on);
+        } else {
+            handler.show_toast(Notice::Done, |texts| texts.done_first_person_off);
+        }
+    });
+    let handler = ui.clone();
+    window.on_toggle_skip_cinematic(move || {
+        let is_on = {
+            let data = &mut handler.state.borrow_mut().store.data;
+            data.skip_cinematic_camera = !data.skip_cinematic_camera;
+            data.skip_cinematic_camera
+        };
+        if let Some(window) = handler.window.upgrade() {
+            window.set_skip_cinematic(is_on);
+        }
+        handler.save_later();
+        if is_on {
+            handler.show_toast(Notice::Done, |texts| texts.done_skip_cinematic_on);
+        } else {
+            handler.show_toast(Notice::Done, |texts| texts.done_skip_cinematic_off);
+        }
+    });
+    let handler = ui.clone();
+    window.on_toggle_field_of_view(move || {
+        let fov = {
+            let data = &mut handler.state.borrow_mut().store.data;
+            data.field_of_view = match data.field_of_view {
+                Some(_) => None,
+                None => Some(camera::DEFAULT_FOV),
+            };
+            data.field_of_view
+        };
+        if let Some(window) = handler.window.upgrade() {
+            window.set_field_of_view(fov.unwrap_or_default());
+        }
+        handler.save_later();
+        if fov.is_some() {
+            handler.show_toast(Notice::Done, |texts| texts.done_field_of_view_on);
+        } else {
+            handler.show_toast(Notice::Done, |texts| texts.done_field_of_view_off);
+        }
+    });
+    let handler = ui.clone();
+    window.on_field_of_view_changed(move |fov| {
+        handler.state.borrow_mut().store.data.field_of_view = Some(fov);
+        if let Some(window) = handler.window.upgrade() {
+            window.set_field_of_view(fov);
+        }
+        handler.save_later();
+    });
+    let handler = ui.clone();
     window.on_toggle_discord(move || {
         // The game writes the same file.
         if handler.blocked_by_game() {
@@ -204,6 +266,10 @@ impl Ui {
         window.set_model_cache(game::model_cache().unwrap_or_default().into());
         window.set_links_enabled(links::are_enabled());
         window.set_skip_loading(data.skip_loading_screen);
+        let camera = data.camera();
+        window.set_first_person(camera.first_person);
+        window.set_skip_cinematic(camera.skip_cinematic);
+        window.set_field_of_view(camera.fov.unwrap_or_default());
         window.set_discord(user_files::shows_discord());
         window.set_samp_settings(samp_settings::load());
         window.set_auto_update(data.auto_update_launcher);

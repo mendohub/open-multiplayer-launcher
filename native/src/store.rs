@@ -8,7 +8,7 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use slint::SharedString;
 
-use crate::{files, game, texts};
+use crate::{camera, files, game, texts};
 
 const FILE_NAME: &str = "omp-launcher.json";
 /// The newest first: its files win.
@@ -76,6 +76,11 @@ pub struct Data {
     /// The links open this launcher, so they have to follow it when it moves.
     pub open_links: bool,
     pub skip_loading_screen: bool,
+    /// In the cameras that the camera key goes through.
+    pub first_person: bool,
+    pub skip_cinematic_camera: bool,
+    /// In degrees. None leaves the one of the game.
+    pub field_of_view: Option<i32>,
     pub auto_update_launcher: bool,
     /// Of the active profile.
     pub auto_update_mods: bool,
@@ -154,6 +159,15 @@ impl Store {
 }
 
 impl Data {
+    pub fn camera(&self) -> camera::Options {
+        let limits = |fov: i32| fov.clamp(camera::LOWEST_FOV, camera::HIGHEST_FOV);
+        camera::Options {
+            first_person: self.first_person,
+            skip_cinematic: self.skip_cinematic_camera,
+            fov: self.field_of_view.map(limits),
+        }
+    }
+
     pub fn add_recent_nickname(&mut self, name: &str) {
         self.recent_nicknames.retain(|other| !other.eq_ignore_ascii_case(name));
         self.recent_nicknames.insert(0, name.to_string());

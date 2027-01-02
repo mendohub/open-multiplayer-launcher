@@ -12,9 +12,9 @@ component ProfileCard inherits Rectangle {
 
     private property <length> button-width: (root.width - 30px - 16px) / 3;
 
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
-    border-color: root.lifted ? Theme.accent : root.profile.active ? Theme.green : Theme.border;
+    border-color: root.lifted ? Theme.accent : root.profile.active ? Theme.in-use : Theme.edge;
     background: Theme.item;
 
     VerticalLayout {
@@ -27,14 +27,14 @@ component ProfileCard inherits Rectangle {
 
             Rectangle {
                 width: 54px;
-                border-radius: 6px;
+                border-radius: Theme.box-radius;
                 border-width: root.profile.active ? 0px : 1px;
-                border-color: Theme.border;
+                border-color: Theme.edge;
                 background: root.profile.active ? Theme.green : Theme.background;
                 Icon {
                     source: @image-url("icons/profiles.svg");
                     size: 28px;
-                    color: root.profile.active ? Theme.on-color : Theme.icon;
+                    color: root.profile.active ? Theme.on-green : Theme.icon;
                 }
             }
 
@@ -166,7 +166,7 @@ component AddCard inherits Rectangle {
     in property <string> hint;
     callback clicked;
 
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
     border-color: touch.has-hover ? Theme.placeholder : Theme.border;
     background: touch.has-hover ? Theme.item : transparent;
@@ -181,12 +181,12 @@ component AddCard inherits Rectangle {
             Rectangle {
                 width: 40px;
                 height: 40px;
-                border-radius: 6px;
+                border-radius: Theme.box-radius;
                 background: Theme.green;
                 Icon {
                     source: @image-url("icons/add.svg");
                     size: 18px;
-                    color: Theme.on-color;
+                    color: Theme.on-green;
                 }
             }
         }
@@ -623,9 +623,9 @@ component VersionCard inherits Rectangle {
     callback clicked;
 
     height: 48px;
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
-    border-color: root.chosen ? Theme.accent : touch.has-hover && touch.enabled ? Theme.placeholder : Theme.border;
+    border-color: root.chosen ? Theme.accent : touch.has-hover && touch.enabled ? Theme.placeholder : Theme.edge;
     background: root.chosen ? Theme.accent.with-alpha(0.12) : Theme.item;
 
     HorizontalLayout {
@@ -701,9 +701,9 @@ export component InstallWindow inherits Modal {
     // Where it is installed.
     Rectangle {
         height: 62px;
-        border-radius: 6px;
+        border-radius: Theme.box-radius;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: Theme.edge;
         background: Theme.item;
 
         HorizontalLayout {
@@ -712,9 +712,9 @@ export component InstallWindow inherits Modal {
 
             Rectangle {
                 width: 40px;
-                border-radius: 6px;
+                border-radius: Theme.box-radius;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.edge;
                 background: Theme.background;
                 Icon {
                     source: @image-url("icons/profiles.svg");
@@ -814,7 +814,7 @@ component StateIcon inherits Rectangle {
 
     width: 32px;
     height: 32px;
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     background: root.tone.with-alpha(0.12);
 
     Icon {
@@ -831,9 +831,9 @@ component ComponentCard inherits Rectangle {
     callback find-driver;
 
     height: 54px;
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.edge;
     background: Theme.item;
 
     HorizontalLayout {
@@ -908,7 +908,7 @@ export component ComponentsWindow inherits Modal {
 
     // What there is to do, and the button that does it.
     Rectangle {
-        border-radius: 6px;
+        border-radius: Theme.box-radius;
         border-width: 1px;
         border-color: root.ready ? Theme.border : Theme.warning-border;
         background: Theme.item;

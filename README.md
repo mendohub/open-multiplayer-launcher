@@ -71,7 +71,7 @@ Además:
 - **Tiempo jugado** en cada servidor.
 - **Enlaces** `samp://` y `omp://`, si los activas en "Ajustes" > "Avanzado".
 - **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.
-- **Ocho temas**, oscuros y claros, en "Ajustes" > "Temas".
+- **15 temas** en "Ajustes" > "Temas": de colores, minimalistas y retro. Cambian también los botones y las listas, y "SA-MP clásico" tiene todo en el lugar donde lo tenía el cliente original.
 - **Tres idiomas:** español, inglés y portugués.
 
 ## Rendimiento
@@ -250,7 +250,7 @@ Para instalar uno que no está en el catálogo, pulsa **Instalar uno tuyo** y el
 
 ### A tu manera
 
-Salta la pantalla de carga del juego, muestra en Discord en qué servidor juegas, o deja que el launcher y los mods se actualicen solos. Tú eliges qué encender.
+Agrega una vista en primera persona a la tecla V, a pie y en vehículo, salta la cámara cinematográfica y elige el campo de visión (de 20 a 120), que también cambias mientras juegas con `/fov`. También puedes saltar la pantalla de carga del juego, mostrar en Discord en qué servidor juegas, o dejar que el launcher y los mods se actualicen solos. Tú eliges qué encender.
 
 <div align="center">
 <img src="./docs/images/es/settings.png" alt="Ajustes, sección Funciones" width="850">
@@ -299,7 +299,7 @@ Busca una versión nueva del launcher al abrirse, y de los mods al entrar en su 
 <summary><b>¿Modifica el juego?</b></summary>
 <br>
 
-Solo cuando tú instalas SA-MP o un mod. La opción de saltar la pantalla de carga actúa en la memoria mientras el juego arranca, sin cambiar ningún archivo.
+Solo cuando tú instalas SA-MP o un mod. Las opciones de saltar la pantalla de carga y de las cámaras actúan en la memoria mientras el juego arranca, sin cambiar ningún archivo.
 
 El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de cargarla: no tiene el launcher dentro del juego (F9) ni agrega sus opciones al menú de pausa, porque están en Ajustes > Funciones, y se corrige su pantalla de carga, que podía quedar en negro. Los detalles están en `native/src/omp_client.rs`.
 

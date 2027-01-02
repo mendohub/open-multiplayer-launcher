@@ -20,6 +20,7 @@ The fork may diverge from the upstream repository. Before applying a rule to a p
 | [docs/dev/modules.md](./docs/dev/modules.md) | What each Rust file does, and functions to reuse |
 | [docs/dev/interface.md](./docs/dev/interface.md) | Slint: files, components, colors, dialogs, tabs |
 | [docs/dev/data.md](./docs/dev/data.md) | Files, formats, registry, command line, network |
+| [docs/dev/game.md](./docs/dev/game.md) | The code of GTA: what is changed in its memory, and gta-reversed as reference |
 | [docs/dev/testing.md](./docs/dev/testing.md) | Building and testing, also in the real window and for Windows 7 |
 | [docs/dev/pitfalls.md](./docs/dev/pitfalls.md) | Known mistakes, and decisions already made |
 | [docs/publicar.md](./docs/publicar.md) | Publishing versions and mods (Spanish) |

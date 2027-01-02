@@ -1,5 +1,5 @@
 import { ListView, ScrollView } from "std-widgets.slint";
-import { App, CheckBox, CheckLevel, CheckRow, Choice, Crash, Diagnosis, ErrorBox, Fact, Field, Icon, InstallButton, Join, JoinAction, Label, Modal, NicknameField, PopupList, SampSettings, Switch, TextButton, Theme, ThemeColors, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { App, Bevel, CheckBox, CheckLevel, CheckRow, Choice, Crash, Diagnosis, ErrorBox, Fact, Field, Icon, InstallButton, Join, JoinAction, Label, Look, Modal, NicknameField, PopupList, SampSettings, Switch, TextButton, Theme, ThemeColors, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
 
 component FieldTitle inherits HorizontalLayout {
     in property <image> icon;
@@ -64,10 +64,12 @@ export component JoinWindow inherits Rectangle {
             // It grows with the longest text. Longer ones use more lines.
             width: clamp(content.preferred-width, 420px, 520px);
             height: content.preferred-height;
-            border-radius: 6px;
+            border-radius: Theme.box-radius;
             background: Theme.background;
             border-width: 1px;
             border-color: Theme.border;
+
+            if Theme.bevel: Bevel { }
 
             TouchArea { }
 
@@ -85,9 +87,9 @@ export component JoinWindow inherits Rectangle {
                         Rectangle {
                             width: 44px;
                             height: 44px;
-                            border-radius: 6px;
+                            border-radius: Theme.box-radius;
                             border-width: 1px;
-                            border-color: Theme.border;
+                            border-color: Theme.edge;
                             background: Theme.item;
                             Image {
                                 width: 28px;
@@ -164,7 +166,7 @@ export component JoinWindow inherits Rectangle {
                     height: 36px;
                     border-radius: Theme.radius;
                     border-width: 1px;
-                    border-color: Theme.border;
+                    border-color: Theme.edge;
                     background: Theme.item;
 
                     HorizontalLayout {
@@ -356,13 +358,16 @@ export component FilterWindow inherits Rectangle {
 
         Rectangle {
             x: 13px;
-            y: 145px;
+            // Next to what opens it.
+            y: Theme.client ? root.height - self.height - 176px : 145px;
             width: clamp(content.preferred-width, 260px, 480px);
             height: content.preferred-height;
-            border-radius: 6px;
+            border-radius: Theme.box-radius;
             background: Theme.background;
             border-width: 1px;
             border-color: Theme.border;
+
+            if Theme.bevel: Bevel { }
 
             TouchArea { }
 
@@ -408,7 +413,7 @@ export component FilterWindow inherits Rectangle {
                     height: 192px;
                     border-radius: Theme.radius;
                     border-width: 1px;
-                    border-color: Theme.border;
+                    border-color: Theme.edge;
                     background: Theme.item;
 
                     list := ListView {
@@ -503,7 +508,7 @@ export component LinkWindow inherits Modal {
         preferred-width: address-label.preferred-width + 16px;
         border-radius: Theme.radius;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: Theme.edge;
         background: Theme.input;
         address-label := Label {
             width: parent.width - 16px;
@@ -535,11 +540,11 @@ component SettingsTab inherits Rectangle {
     in property <bool> selected;
     callback clicked;
 
-    private property <color> tone: root.selected ? Theme.accent : Theme.text;
+    private property <color> tone: root.selected ? Theme.on-tab : Theme.text;
 
     height: 36px;
     border-radius: Theme.radius;
-    background: root.selected ? Theme.accent.with-alpha(0.12) : touch.has-hover ? Theme.item : transparent;
+    background: root.selected ? (Theme.look == Look.terminal ? Theme.accent : Theme.accent.with-alpha(0.12)) : touch.has-hover ? Theme.item : transparent;
 
     HorizontalLayout {
         padding-left: 11px;
@@ -568,9 +573,9 @@ component SettingsTab inherits Rectangle {
 }
 
 component Card inherits Rectangle {
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.edge;
     background: Theme.item;
 
     VerticalLayout {
@@ -633,10 +638,12 @@ component LinkButton inherits Rectangle {
     callback clicked;
 
     height: 33px;
-    border-radius: Theme.radius;
+    border-radius: Theme.button-radius;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.edge;
     background: touch.has-hover ? Theme.button-hover : Theme.button;
+
+    if Theme.bevel: Bevel { sunken: touch.pressed; }
 
     HorizontalLayout {
         alignment: center;
@@ -692,6 +699,40 @@ component Heart inherits VerticalLayout {
     }
 }
 
+// A number with a button to each side.
+component Stepper inherits HorizontalLayout {
+    in property <int> value;
+    in property <int> lowest;
+    in property <int> highest;
+    in property <int> step: 1;
+    callback changed-to(int);
+
+    height: 30px;
+    spacing: 6px;
+
+    TextButton {
+        width: 32px;
+        text: "−";
+        enabled: root.value > root.lowest;
+        clicked => { root.changed-to(max(root.lowest, (ceil(root.value / root.step) - 1) * root.step)); }
+    }
+
+    Label {
+        horizontal-stretch: 1;
+        text: root.value;
+        font-size: 16px;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+
+    TextButton {
+        width: 32px;
+        text: "+";
+        enabled: root.value < root.highest;
+        clicked => { root.changed-to(min(root.highest, (floor(root.value / root.step) + 1) * root.step)); }
+    }
+}
+
 // A number with buttons to change it.
 component NumberCard inherits Rectangle {
     // All of them have the same.
@@ -703,9 +744,9 @@ component NumberCard inherits Rectangle {
     in property <int> step: 1;
     callback changed-to(int);
 
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.edge;
     background: Theme.item;
 
     VerticalLayout {
@@ -720,31 +761,12 @@ component NumberCard inherits Rectangle {
             horizontal-alignment: center;
         }
 
-        HorizontalLayout {
-            height: 30px;
-            spacing: 6px;
-
-            TextButton {
-                width: 32px;
-                text: "−";
-                enabled: root.value > root.lowest;
-                clicked => { root.changed-to(max(root.lowest, (ceil(root.value / root.step) - 1) * root.step)); }
-            }
-
-            Label {
-                horizontal-stretch: 1;
-                text: root.value;
-                font-size: 16px;
-                font-weight: 600;
-                horizontal-alignment: center;
-            }
-
-            TextButton {
-                width: 32px;
-                text: "+";
-                enabled: root.value < root.highest;
-                clicked => { root.changed-to(min(root.highest, (floor(root.value / root.step) + 1) * root.step)); }
-            }
+        Stepper {
+            value: root.value;
+            lowest: root.lowest;
+            highest: root.highest;
+            step: root.step;
+            changed-to(value) => { root.changed-to(value); }
         }
     }
 }
@@ -883,79 +905,111 @@ component ThemeCard inherits Rectangle {
     in property <bool> chosen;
     callback clicked;
 
-    height: 132px;
-    border-radius: 6px;
+    private property <Look> look: root.colors.look;
+    private property <bool> dense: root.look == Look.classic || root.look == Look.bevel || root.look == Look.terminal;
+    private property <bool> titled: root.look == Look.classic || root.look == Look.bevel;
+    private property <bool> quiet: root.look == Look.soft || root.look == Look.plain;
+
+    height: 94px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
     border-color: root.chosen ? Theme.accent : touch.has-hover ? Theme.placeholder : Theme.border;
     background: touch.has-hover ? Theme.row : Theme.item;
 
     Rectangle {
-        x: 9px;
-        y: 9px;
-        width: parent.width - 18px;
-        height: 82px;
-        border-radius: Theme.radius;
+        x: 7px;
+        y: 7px;
+        width: parent.width - 14px;
+        height: 58px;
+        border-radius: root.dense ? 0px : 4px;
         border-width: 1px;
         border-color: root.colors.border;
         background: root.colors.background;
 
+        if root.titled: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: 7px;
+            background: root.colors.title;
+        }
+
         // The tabs.
         for i in 3: Rectangle {
-            x: 8px + i * 28px;
-            y: 8px;
-            width: 24px;
-            height: 10px;
-            border-radius: 3px;
-            border-width: 1px;
+            x: 7px + i * 26px;
+            // The client of SA-MP had them at the bottom.
+            y: root.look == Look.classic ? 47px : root.titled ? 11px : 7px;
+            width: 23px;
+            height: root.titled ? 7px : 9px;
+            border-radius: root.dense ? 0px : 3px;
+            border-width: root.quiet ? 0px : 1px;
             border-color: i == 0 ? root.colors.accent : root.colors.border;
-            background: i == 0 ? root.colors.accent : root.colors.item;
+            background: root.look == Look.plain ? transparent : i == 0 ? root.colors.accent : root.quiet ? transparent : root.colors.item;
+
+            if root.look == Look.plain: Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: i == 0 ? root.colors.accent : root.colors.border;
+            }
         }
 
         // The servers.
-        for i in 3: Rectangle {
-            x: 8px;
-            y: 25px + i * 17px;
-            width: parent.width - 16px;
-            height: 13px;
-            border-radius: 3px;
-            background: i == 1 ? root.colors.row : root.colors.item;
+        Rectangle {
+            x: 7px;
+            y: root.look == Look.classic ? 12px : 21px;
+            width: parent.width - 14px;
+            height: 32px;
+            background: root.dense ? root.colors.input : transparent;
 
-            Rectangle {
-                x: 6px;
-                y: 5px;
-                width: parent.width * (i == 0 ? 0.45 : i == 1 ? 0.6 : 0.35);
-                height: 3px;
-                border-radius: 1px;
-                background: root.colors.light ? #1C1B22 : #FAFAFA;
-                opacity: 0.6;
-            }
+            for i in 3: Rectangle {
+                y: i * 11px;
+                height: root.dense || root.look == Look.plain ? 11px : 9px;
+                border-radius: root.dense ? 0px : 3px;
+                background: root.look == Look.plain ? transparent : i == 1 ? root.colors.row : root.dense ? transparent : root.colors.item;
 
-            Rectangle {
-                x: parent.width - self.width - 6px;
-                y: 5px;
-                width: 12px;
-                height: 3px;
-                border-radius: 1px;
-                background: root.colors.thumb-hover;
+                if root.look == Look.plain && i < 2: Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: root.colors.border;
+                }
+
+                Rectangle {
+                    x: 5px;
+                    y: 3px;
+                    width: parent.width * (i == 0 ? 0.45 : i == 1 ? 0.6 : 0.35);
+                    height: 3px;
+                    border-radius: root.dense ? 0px : 1px;
+                    background: Theme.text-of(root.colors);
+                    opacity: 0.6;
+                }
+
+                Rectangle {
+                    x: parent.width - self.width - 5px;
+                    y: 3px;
+                    width: 12px;
+                    height: 3px;
+                    border-radius: root.dense ? 0px : 1px;
+                    background: root.colors.outline;
+                }
             }
         }
     }
 
     Label {
-        x: 11px;
-        y: 91px;
-        width: parent.width - 22px - 20px;
-        height: 41px;
+        x: 9px;
+        y: 65px;
+        width: parent.width - 18px - 20px;
+        height: 28px;
         text: root.colors.name;
-        font-size: 13.5px;
+        font-size: 13px;
         font-weight: 600;
     }
 
     if root.chosen: Icon {
-        x: parent.width - self.width - 11px;
-        y: 91px + (41px - self.height) / 2;
+        x: parent.width - self.width - 9px;
+        y: 65px + (28px - self.height) / 2;
         source: @image-url("icons/check.svg");
-        size: 16px;
+        size: 15px;
         color: Theme.accent;
     }
 
@@ -967,6 +1021,10 @@ export component SettingsWindow inherits Modal {
     in-out property <string> model-cache;
     in property <bool> links-enabled;
     in property <bool> skip-loading;
+    in property <bool> first-person;
+    in property <bool> skip-cinematic;
+    // 0 if it is off.
+    in property <int> field-of-view;
     in property <bool> discord;
     in property <bool> auto-update;
     in property <bool> auto-mods;
@@ -983,6 +1041,10 @@ export component SettingsWindow inherits Modal {
     callback ask-reset;
     callback toggle-links;
     callback toggle-skip-loading;
+    callback toggle-first-person;
+    callback toggle-skip-cinematic;
+    callback toggle-field-of-view;
+    callback field-of-view-changed(int);
     callback toggle-discord;
     callback toggle-auto-update;
     callback toggle-auto-mods;
@@ -1001,7 +1063,7 @@ export component SettingsWindow inherits Modal {
 
     HorizontalLayout {
         // The same height in every section, with room for an error.
-        min-height: 420px;
+        min-height: 468px;
         padding-top: 4px;
         spacing: 15px;
 
@@ -1198,6 +1260,62 @@ export component SettingsWindow inherits Modal {
 
                 Card {
                     SettingTitle {
+                        icon: @image-url("icons/first_person.svg");
+                        name: App.texts.first-person;
+                        hint: App.texts.first-person-hint;
+
+                        Switch {
+                            checked: root.first-person;
+                            clicked => { root.toggle-first-person(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/cinematic.svg");
+                        name: App.texts.skip-cinematic;
+                        hint: App.texts.skip-cinematic-hint;
+
+                        Switch {
+                            checked: root.skip-cinematic;
+                            clicked => { root.toggle-skip-cinematic(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/fov.svg");
+                        name: App.texts.field-of-view;
+                        hint: App.texts.field-of-view-hint;
+
+                        HorizontalLayout {
+                            spacing: 14px;
+
+                            if root.field-of-view > 0: Stepper {
+                                width: 120px;
+                                value: root.field-of-view;
+                                lowest: 20;
+                                highest: 120;
+                                step: 5;
+                                changed-to(value) => { root.field-of-view-changed(value); }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                Switch {
+                                    checked: root.field-of-view > 0;
+                                    clicked => { root.toggle-field-of-view(); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
                         icon: @image-url("icons/discord.svg");
                         name: App.texts.discord;
                         hint: App.texts.discord-hint;
@@ -1354,17 +1472,33 @@ export component SettingsWindow inherits Modal {
                 }
             }
 
-            if root.tab == 3: Rectangle {
-                private property <length> card-width: (self.width - 3 * 8px) / 4;
-                height: 2 * 132px + 8px;
+            if root.tab == 3: VerticalLayout {
+                spacing: 9px;
 
-                for colors[i] in Theme.all: ThemeCard {
-                    x: mod(i, 4) * (parent.card-width + 8px);
-                    y: floor(i / 4) * (self.height + 8px);
-                    width: parent.card-width;
-                    colors: colors;
-                    chosen: Theme.current == i;
-                    clicked => { root.theme-selected(i); }
+                for group in Theme.groups: VerticalLayout {
+                    spacing: 5px;
+
+                    Label {
+                        height: 17px;
+                        text: group.name;
+                        color: Theme.placeholder;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+
+                    Rectangle {
+                        private property <length> card-width: (self.width - 3 * 8px) / 4;
+                        height: ceil(group.count / 4) * (94px + 8px) - 8px;
+
+                        for i in group.count: ThemeCard {
+                            x: mod(i, 4) * (parent.card-width + 8px);
+                            y: floor(i / 4) * (self.height + 8px);
+                            width: parent.card-width;
+                            colors: Theme.all[group.first + i];
+                            chosen: Theme.current == group.first + i;
+                            clicked => { root.theme-selected(group.first + i); }
+                        }
+                    }
                 }
             }
 
@@ -1377,7 +1511,7 @@ export component SettingsWindow inherits Modal {
                     { code: "PT", name: "Português" },
                 ]: Rectangle {
                     height: 52px;
-                    border-radius: 6px;
+                    border-radius: Theme.box-radius;
                     border-width: 1px;
                     border-color: root.language == i ? Theme.accent : Theme.border;
                     background: language-touch.has-hover ? Theme.row : Theme.item;
@@ -1622,9 +1756,9 @@ export component UpdateWindow inherits Modal {
 
     if root.status.notes != "": Rectangle {
         height: min(notes.preferred-height, 220px) + 24px;
-        border-radius: 6px;
+        border-radius: Theme.box-radius;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: Theme.edge;
         background: Theme.item;
 
         view := ScrollView {

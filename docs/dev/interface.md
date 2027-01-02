@@ -7,7 +7,8 @@ It is made with [Slint](https://slint.dev) 1.19. `build.rs` compiles `ui/main.sl
 | File | What it has |
 |---|---|
 | `common.slint` | The `Texts` struct, every struct and enum shared with Rust, the globals `App` and `Theme`, and the shared components |
-| `main.slint` | `MainWindow`: title bar, tabs, list, side panel, and where every dialog is opened. Its properties and callbacks are what Rust sees |
+| `main.slint` | `MainWindow`: title bar, tabs, list, side panel, status bar, and where every dialog is opened. Its properties and callbacks are what Rust sees |
+| `classic.slint` | The window of the themes that look like the client of SA-MP: menus, buttons, table, panel and tabs. Only how it is: what it does is in `main.slint` |
 | `dialogs.slint` | Join, filter, add, link, settings, update, failure and reset windows |
 | `profiles.slint` | Profiles tab, and its windows: edit, clone, install SA-MP, components |
 | `mods.slint` | Mods tab, and its windows: a mod, confirm, first notice, own mod |
@@ -46,20 +47,38 @@ The user chooses a theme, so a color written by hand looks wrong in some of them
 | Use | Name |
 |---|---|
 | Tabs, and what is selected | `Theme.accent`, and `Theme.on-accent` for what is written over it |
-| The selected server | `Theme.selected` |
+| The selected server | `Theme.selected`, and `Theme.on-selected` for what is written over it |
 | Background of the window, of a box, of a field | `Theme.background`, `Theme.item`, `Theme.input` |
-| Outline of the boxes | `Theme.border` |
+| Outline of the boxes and buttons, which some themes do not have | `Theme.edge` |
+| Lines, and outline of the windows over the launcher | `Theme.border` |
 | Text: normal, secondary, very dim | `Theme.text`, `Theme.placeholder`, `Theme.text-dim` |
 | Buttons | `Theme.button`, `Theme.button-hover` |
 | Icons, which are gray | `Theme.icon` |
 | Connect | `Theme.play` for its icon, `Theme.green` for buttons |
-| Text over `Theme.green` or `Theme.danger` | `Theme.on-color`, never `Theme.text`: it is dark in the light themes |
+| Text over `Theme.green` | `Theme.on-green` |
+| Text over `Theme.danger` | `Theme.on-color`, never `Theme.text`: it is dark in the light themes |
 | Fine, to look at, wrong, turned off | `Theme.good`, `Theme.warning`, `Theme.error`, `Theme.off` |
 | Favorites, and what is removed | `Theme.favorite` |
 | Ping | `Theme.signal-color(signal)` |
-| Corners and row height | `Theme.radius`, `Theme.row-height` |
+| Corners: of what is small, of a box, of a button | `Theme.radius`, `Theme.box-radius`, `Theme.button-radius` |
+| Row height, and size of the text | `Theme.row-height`, `Theme.text-size`, `Theme.title-size` |
 
-The themes are in `Theme.all`. Each one only has what makes it different (`ThemeColors`); the rest depends on whether it is light. `Theme.current` is the chosen one, and everything follows it at once: `apply_theme` in `main.rs` sets it. Look at a new color in a dark theme and in a light one.
+With `Theme.client`, `main.slint` uses the parts of `classic.slint` instead of its own title buttons, tabs, search, list and selected server. Something new there has to be in both.
+
+The themes are in `Theme.all`. Each one only has what makes it different (`ThemeColors`); the rest depends on whether it is light and on its `look`. `Theme.current` is the chosen one, and everything follows it at once: `apply_theme` in `main.rs` sets it. Look at a new color in a dark theme and in a light one.
+
+`Look` is how a theme draws everything besides its colors:
+
+| `Look` | How it is |
+|---|---|
+| `outlined` | The usual one: boxes, buttons and tabs with an outline |
+| `soft` | Without outlines, like the launcher of open.mp |
+| `plain` | No boxes around the lists, underlined tabs and fields, round buttons |
+| `classic` | The client of SA-MP: everything is where that program had it, from `classic.slint` |
+| `bevel` | A table with small rows, and a title bar, with edges in relief, like Windows 98 |
+| `terminal` | The same like a console: what is selected is filled with the accent |
+
+Prefer a property of `Theme` that depends on the look (`Theme.edge`, `Theme.list`, `Theme.tab-color()`) to asking for the look in a component. Something to press that is not one of the shared buttons needs `if Theme.bevel: Bevel { sunken: touch.pressed; }`. The old looks use fonts of Windows (`Theme.font`): they are not in the launcher, and another one replaces them where they do not exist. A new component has to be looked at in one theme of each look.
 
 ## Shared components
 

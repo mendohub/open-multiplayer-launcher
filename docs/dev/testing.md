@@ -45,6 +45,9 @@ They use the internet or this computer. Run the one of what was changed: `cargo 
 | `downloads_every_installer` | `COMPONENTS` in `components.rs` | Internet, many MB |
 | `installs_and_replaces_every_version` | `samp.rs`, `.7z` | Internet, many MB |
 | `checks_real_games` | `game.rs` | `GTA_EXES`: game folders separated by `;`. With `GTA_WRONG`, the ones that must be refused |
+| `knows_the_code_of_the_game` | `camera.rs` | `GTA_SA_EXE`: an unpacked 1.0 US `gta_sa.exe` |
+| `knows_the_commands_of_samp` | `camera.rs` | `SAMP_DLLS`: a folder with a folder for each version, each with its `samp.dll`, as `omp-launcher-files/samp` |
+| `opens_the_game_with_the_cameras` | `camera.rs` | `GTA_SA_EXE`, of a copy of the game. It opens it. See [game.md](./game.md#trying-it) |
 | `finds_real_events` | `crash.rs` | `FAILED_PROGRAM`: name of a program that failed in this computer |
 
 `real_list`, in `text.rs`, prints how the names of a list in `SERVERS` change.

@@ -1,13 +1,14 @@
 import { ListView } from "std-widgets.slint";
+import { ClassicEntries, ClassicGrid, ClassicHeader, ClassicMenu, ClassicPanel, ClassicRow, ClassicTab, ClassicTools } from "classic.slint";
 import "fonts/Montserrat-Regular.ttf";
 import "fonts/Montserrat-SemiBold.ttf";
-import { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, NicknameField, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, Tab, TextButton, Texts, Theme, ThemeColors, ThinScrollBar, Title, Update, WindowButton } from "common.slint";
+import { App, Bevel, Chat, CheckLevel, CheckRow, Choice, CloneStatus, Column, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Field, Icon, IconBox, Install, Join, JoinAction, Label, Look, ModAction, ModCategory, ModRow, ModsStatus, ModState, NicknameField, OwnMod, ProfileRow, SampSettings, Selected, ServerRow, Shot, SignalBars, StatusBar, Tab, TextButton, Texts, Theme, ThemeColors, ThemeGroup, ThinScrollBar, Title, Totals, Update, WindowButton } from "common.slint";
 import { AddWindow, CrashWindow, FilterWindow, JoinWindow, LinkWindow, ResetWindow, SettingsWindow, UpdateWindow } from "dialogs.slint";
 import { DeleteWindow, GalleryWindow } from "gallery.slint";
 import { ModActionWindow, ModsNoticeWindow, ModsView, ModWindow, OwnModWindow } from "mods.slint";
 import { CloneWindow, ComponentsWindow, InstallWindow, ProfilesView, ProfileWindow } from "profiles.slint";
 
-export { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Install, Join, JoinAction, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, ProfileRow, SampSettings, Selected, ServerRow, Shot, Texts, Update, Theme, ThemeColors }
+export { App, Chat, Choice, CloneStatus, Column, CheckLevel, CheckRow, ComponentRow, Components, Connection, Crash, Diagnosis, Entry, Install, Join, JoinAction, Look, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, ProfileRow, SampSettings, Selected, ServerRow, Shot, Texts, Update, Theme, ThemeColors, ThemeGroup, Totals }
 
 export enum Notice { done, removed, warning }
 
@@ -26,8 +27,11 @@ component SortHeader inherits Rectangle {
     private property <bool> sorting: root.direction != 0 && root.sorted-column == root.column;
     private property <color> tone: root.sorting ? Theme.accent : Theme.text-dim;
 
+    if Theme.bevel: Bevel { sunken: header-touch.pressed; }
+
     HorizontalLayout {
         alignment: root.align;
+        padding-left: Theme.bevel && root.align == LayoutAlignment.start ? 6px : 0px;
         spacing: 4px;
 
         Title {
@@ -46,12 +50,14 @@ component SortHeader inherits Rectangle {
         }
     }
 
-    TouchArea { clicked => { root.clicked(); } }
+    header-touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 component Row inherits Rectangle {
     in property <ServerRow> server;
     in property <bool> selected;
+    // Every other one.
+    in property <bool> odd;
     // For when something over it gets the mouse.
     in property <bool> hovered: touch.has-hover;
     // It follows the mouse.
@@ -64,34 +70,55 @@ component Row inherits Rectangle {
     property <bool> offline: server.signal == 0;
     property <float> content-opacity: !root.offline ? 1 : root.selected ? 0.55 : 0.3;
 
+    private property <color> tone: root.selected ? Theme.on-selected : Theme.text;
+    private property <color> idle: Theme.row-color(root.odd, root.offline);
+
     height: Theme.row-height;
 
     // Behind the whole row, the bars too.
-    if root.selected: Rectangle {
+    if root.selected || Theme.joined-rows: Rectangle {
         x: 0;
         y: 0;
         width: root.width - 4px;
-        height: Theme.box;
-        border-radius: Theme.radius;
+        height: Theme.row-box;
+        border-radius: Theme.joined-rows ? 0px : Theme.radius;
         border-width: root.lifted ? 1px : 0px;
         border-color: Theme.accent;
-        background: Theme.selected;
+        background: root.selected ? Theme.selected : root.hovered ? Theme.row : root.idle;
     }
 
-    SignalBars {
+    if Theme.look == Look.plain: Rectangle {
+        x: 0;
+        y: parent.height - 1px;
+        width: root.width - 4px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    if Theme.client: ClassicRow {
+        width: 100%;
+        height: Theme.row-box;
+        server: root.server;
+        selected: root.selected;
+        opacity: root.offline ? max(root.content-opacity, 0.45) : 1;
+    }
+
+    if !Theme.client: SignalBars {
         x: 0;
         y: 0;
-        background: root.selected ? transparent : Theme.row.with-alpha(0.5);
+        height: Theme.row-box;
+        background: root.selected || Theme.joined-rows ? transparent : Theme.look == Look.soft ? root.idle : Theme.row.with-alpha(0.5);
         signal: server.signal;
+        lit: root.selected && Theme.on-selected != Theme.text ? Theme.on-selected : Theme.signal-color(server.signal);
     }
 
-    Rectangle {
+    if !Theme.client: Rectangle {
         x: Theme.box + 9px;
         y: 0;
         width: root.width - self.x - 4px;
-        height: Theme.box;
+        height: Theme.row-box;
         border-radius: Theme.radius;
-        background: root.selected ? transparent : root.hovered ? Theme.row : Theme.row.with-alpha(root.offline ? 0.2 : 0.5);
+        background: root.selected || Theme.joined-rows ? transparent : root.hovered ? Theme.row : root.idle;
 
         Image {
             x: 7px;
@@ -108,6 +135,7 @@ component Row inherits Rectangle {
             Label {
                 min-width: 0;
                 text: server.hostname;
+                color: root.tone;
             }
 
             if server.locked: VerticalLayout {
@@ -116,7 +144,7 @@ component Row inherits Rectangle {
                 Icon {
                     source: @image-url("icons/locked.svg");
                     size: 12px;
-                    color: Theme.placeholder;
+                    color: root.selected ? root.tone : Theme.placeholder;
                 }
             }
 
@@ -128,12 +156,13 @@ component Row inherits Rectangle {
 
                 Label {
                     text: server.players;
+                    color: root.tone;
                     overflow: clip;
                 }
 
                 Label {
                     text: "/" + server.max-players;
-                    color: Theme.text.with-alpha(0.67);
+                    color: root.tone.with-alpha(0.67);
                     overflow: clip;
                 }
             }
@@ -141,13 +170,14 @@ component Row inherits Rectangle {
             Label {
                 width: columns.mode-width;
                 text: server.mode;
+                color: root.tone;
                 horizontal-alignment: center;
             }
 
             Label {
                 width: Theme.ping-width;
                 text: server.ping;
-                color: root.selected ? Theme.text.with-alpha(0.67) : Theme.text-dim;
+                color: root.selected ? root.tone.with-alpha(0.67) : Theme.text-dim;
                 horizontal-alignment: center;
             }
         }
@@ -189,6 +219,19 @@ component ListTitle inherits HorizontalLayout {
     }
 }
 
+// Behind the names of the columns of a list, which go over it.
+component ListHeader inherits Rectangle {
+    y: 1px;
+    height: 33px;
+    background: Theme.dense ? Theme.button : transparent;
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
 component Entries inherits Rectangle {
     in property <[Entry]> entries;
     in property <length> row-height;
@@ -200,10 +243,12 @@ component Entries inherits Rectangle {
     in property <image> right-icon;
     in property <string> right;
 
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
-    border-color: Theme.border;
-    background: Theme.item;
+    border-color: Theme.edge;
+    background: Theme.side-list;
+
+    ListHeader { width: parent.width - 2px; }
 
     ListTitle {
         y: 0;
@@ -215,11 +260,7 @@ component Entries inherits Rectangle {
         right: root.right;
     }
 
-    Rectangle {
-        y: 33px;
-        height: 1px;
-        background: Theme.border;
-    }
+    if Theme.bevel: Bevel { sunken: true; }
 
     list := ListView {
         x: 13px;
@@ -236,7 +277,7 @@ component Entries inherits Rectangle {
 
             Label {
                 text: entry.name;
-                font-size: 13.9px;
+                font-size: min(13.9px, Theme.text-size);
                 horizontal-stretch: 1;
                 // A long value is cut before the name.
                 min-width: min(self.preferred-width, 110px);
@@ -489,7 +530,7 @@ export component MainWindow inherits Window {
     no-frame: true;
     resize-border-width: 5px;
     background: Theme.background;
-    default-font-family: "Montserrat";
+    default-font-family: Theme.font;
     // What the screen has free.
     in property <length> room-width: 1060px;
     in property <length> room-height: 700px;
@@ -506,6 +547,11 @@ export component MainWindow inherits Window {
     in property <int> selected-index: -1;
     in property <bool> has-selection;
     in property <Selected> selected;
+    // What is being looked for.
+    private property <string> query;
+    // Where the lists start, and the tabs that cover them.
+    private property <length> views-y: Theme.client ? 88px : 89px;
+    private property <length> views-height: root.height - root.views-y - status-bar.height - (Theme.client ? 27px : 0px);
     private property <bool> tip-ready;
     private property <string> tip: App.tip;
     changed tip => {
@@ -527,11 +573,12 @@ export component MainWindow inherits Window {
     // The selected server has players, but does not say who they are.
     in property <bool> players-hidden;
     in property <[Entry]> rules;
+    private property <string> players-hint: !root.has-selection ? App.texts.select-for-players
+        : root.players-hidden && root.players.length == 0 ? App.texts.players-hidden : "";
     in property <Connection> connection;
     // 0: loading, 1: loaded, 2: failed
     in property <int> load-state;
-    // Servers of each type and players of the whole public list.
-    in property <string> totals;
+    in property <Totals> totals;
     in property <Column> sorted-column;
     in property <int> sort-direction;
     in-out property <int> tab;
@@ -594,6 +641,9 @@ export component MainWindow inherits Window {
     in-out property <string> model-cache;
     in property <bool> links-enabled;
     in property <bool> skip-loading;
+    in property <bool> first-person;
+    in property <bool> skip-cinematic;
+    in property <int> field-of-view;
     in property <bool> discord;
     in property <bool> auto-update;
     in property <bool> auto-mods;
@@ -676,6 +726,10 @@ export component MainWindow inherits Window {
     callback reset-data;
     callback toggle-links;
     callback toggle-skip-loading;
+    callback toggle-first-person;
+    callback toggle-skip-cinematic;
+    callback toggle-field-of-view;
+    callback field-of-view-changed(int);
     callback toggle-discord;
     callback toggle-auto-update;
     callback toggle-auto-mods;
@@ -706,6 +760,22 @@ export component MainWindow inherits Window {
 
     public function scroll-to-top() {
         list.content-y = 0;
+    }
+
+    function choose-tab(tab: int) {
+        root.tab = tab;
+        root.tab-changed(tab);
+    }
+
+    function toggle-side-lists() {
+        root.side-lists = !root.side-lists;
+        root.side-lists-changed(root.side-lists);
+    }
+
+    // Of the settings.
+    function open-section(section: int) {
+        root.settings-tab = section;
+        root.open-settings();
     }
 
     function notify-visible() {
@@ -806,6 +876,8 @@ export component MainWindow inherits Window {
             border-color: Theme.border;
             background: Theme.item;
 
+            if Theme.bevel: Bevel { }
+
             VerticalLayout {
                 padding: 3px;
 
@@ -854,7 +926,8 @@ export component MainWindow inherits Window {
 
         // Title bar
         Rectangle {
-            height: 48px;
+            height: Theme.client ? 30px : 48px;
+            background: Theme.title;
 
             TouchArea {
                 pointer-event(event) => {
@@ -868,15 +941,15 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 padding-left: 13px;
                 padding-right: 13px;
-                padding-top: 10px;
-                padding-bottom: 10px;
+                padding-top: Theme.client ? 2px : 10px;
+                padding-bottom: Theme.client ? 2px : 10px;
 
                 Rectangle {
                     width: Theme.box;
                     border-radius: Theme.radius;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    background: Theme.item;
+                    border-width: Theme.client ? 0px : 1px;
+                    border-color: Theme.edge;
+                    background: Theme.client ? transparent : Theme.item;
                     Image {
                         width: 19px;
                         height: 19px;
@@ -886,25 +959,21 @@ export component MainWindow inherits Window {
 
                 Label {
                     text: "  Open Multiplayer";
-                    font-size: 15.7px;
+                    color: Theme.on-title;
+                    font-size: Theme.title-size;
                     font-weight: 600;
                 }
 
-                Rectangle { width: 14px; }
-
-                Label {
-                    text: root.totals;
-                    font-size: 12.5px;
-                    color: Theme.faint;
-                    horizontal-stretch: 1;
-                }
+                Rectangle { horizontal-stretch: 1; }
 
                 if root.update.version != "": Rectangle { width: 12px; }
 
                 if root.update.version != "": Rectangle {
                     height: 26px;
-                    border-radius: Theme.radius;
+                    border-radius: Theme.button-radius;
                     background: update-touch.has-hover ? Theme.green-hover : Theme.green;
+
+                    if Theme.bevel: Bevel { sunken: update-touch.pressed; }
 
                     HorizontalLayout {
                         padding-left: 8px;
@@ -916,12 +985,12 @@ export component MainWindow inherits Window {
                             Icon {
                                 source: @image-url("icons/update.svg");
                                 size: 14px;
-                                color: Theme.on-color;
+                                color: Theme.on-green;
                             }
                         }
 
                         Label {
-                            color: Theme.on-color;
+                            color: Theme.on-green;
                             text: (root.update.ready ? App.texts.restart : App.texts.new-version) + " " + root.update.version;
                             font-size: 13px;
                             font-weight: 600;
@@ -933,12 +1002,14 @@ export component MainWindow inherits Window {
 
                 if root.update.version != "": Rectangle { width: 8px; }
 
-                Rectangle {
+                if !Theme.client: Rectangle {
                     height: 26px;
-                    border-radius: Theme.radius;
+                    border-radius: Theme.button-radius;
                     border-width: 1px;
-                    border-color: Theme.border;
+                    border-color: Theme.edge;
                     background: gallery-touch.has-hover ? Theme.row : Theme.item;
+
+                    if Theme.bevel: Bevel { sunken: gallery-touch.pressed; }
 
                     HorizontalLayout {
                         padding-left: 7px;
@@ -965,14 +1036,16 @@ export component MainWindow inherits Window {
                     gallery-touch := TouchArea { clicked => { root.open-gallery(); } }
                 }
 
-                Rectangle { width: 8px; }
+                if !Theme.client: Rectangle { width: 8px; }
 
-                Rectangle {
+                if !Theme.client: Rectangle {
                     height: 26px;
-                    border-radius: Theme.radius;
+                    border-radius: Theme.button-radius;
                     border-width: 1px;
-                    border-color: Theme.border;
+                    border-color: Theme.edge;
                     background: settings-touch.has-hover ? Theme.row : Theme.item;
+
+                    if Theme.bevel: Bevel { sunken: settings-touch.pressed; }
 
                     HorizontalLayout {
                         padding-left: 7px;
@@ -1021,17 +1094,129 @@ export component MainWindow inherits Window {
             }
         }
 
-        Rectangle {
+        if !Theme.client: Rectangle {
             height: 11px;
             Rectangle {
                 y: 0;
                 height: 1px;
-                background: Theme.border;
+                background: Theme.edge;
             }
         }
 
+        if Theme.client: HorizontalLayout {
+            height: 24px;
+            padding-left: 6px;
+            alignment: start;
+
+            ClassicMenu {
+                name: App.texts.menu-file;
+                lines: 1;
+                entries: [
+                    { name: App.texts.add-server + "...", id: 1 },
+                    { name: App.texts.menu-import, id: 2 },
+                    { name: App.texts.menu-export, id: 3 },
+                    { id: 0 },
+                    { name: App.texts.menu-exit, id: 4 },
+                ];
+                chosen(id) => {
+                    if (id == 1) { root.open-add(); }
+                    if (id == 2) { root.import-favorites(); }
+                    if (id == 3) { root.export-favorites(); }
+                    if (id == 4) { root.close-window(); }
+                }
+            }
+
+            ClassicMenu {
+                name: App.texts.menu-view;
+                lines: 1;
+                entries: [
+                    { name: root.side-lists ? App.texts.hide-side-lists : App.texts.show-side-lists, id: 1 },
+                    { name: App.texts.refresh-list, id: 2 },
+                    { id: 0 },
+                    { name: App.texts.themes + "...", id: 3 },
+                    { name: App.texts.languages + "...", id: 4 },
+                ];
+                chosen(id) => {
+                    if (id == 1) { root.toggle-side-lists(); }
+                    if (id == 2) { root.retry(); }
+                    if (id > 2) { root.open-section(id); }
+                }
+            }
+
+            ClassicMenu {
+                name: App.texts.menu-servers;
+                lines: 1;
+                entries: [
+                    { name: App.texts.connect + "...", id: 1, off: !root.has-selection },
+                    { name: root.selected.favorite ? App.texts.remove-favorite : App.texts.add-favorite, id: 2, off: !root.has-selection },
+                    { name: App.texts.copy-info, id: 3, off: !root.has-selection },
+                    { name: App.texts.create-shortcut, id: 4, off: !root.has-selection },
+                    { id: 0 },
+                    { name: App.texts.clear-recent, id: 5, off: root.tab != 3 || root.servers.length == 0 },
+                ];
+                chosen(id) => {
+                    if (id == 1) { root.open-join(); }
+                    if (id == 2) { root.toggle-favorite(); }
+                    if (id == 3) { root.copy-info(); }
+                    if (id == 4) { root.create-shortcut(); }
+                    if (id == 5) { root.clear-recent(); }
+                }
+            }
+
+            ClassicMenu {
+                name: App.texts.menu-tools;
+                lines: 1;
+                entries: [
+                    { name: App.texts.profiles, id: 4 },
+                    { name: App.texts.mods, id: 5 },
+                    { name: App.texts.components + "...", id: 1 },
+                    { name: App.texts.gallery-short + "...", id: 2 },
+                    { id: 0 },
+                    { name: App.texts.settings + "...", id: 3 },
+                ];
+                chosen(id) => {
+                    if (id == 1) { root.open-components(); }
+                    if (id == 2) { root.open-gallery(); }
+                    if (id == 3) { root.open-settings(); }
+                    if (id > 3) { root.choose-tab(id); }
+                }
+            }
+
+            ClassicMenu {
+                name: App.texts.menu-help;
+                entries: [
+                    { name: App.texts.tab-diagnosis + "...", id: 1 },
+                    { name: App.texts.tab-about + "...", id: 6 },
+                ];
+                chosen(id) => {
+                    if (id == 1) { root.open-diagnosis(); } else { root.open-section(id); }
+                }
+            }
+        }
+
+        if Theme.client: ClassicTools {
+            has-selection: root.has-selection;
+            favorite: root.selected.favorite;
+            side-lists: root.side-lists;
+            can-clear: root.tab == 3 && root.servers.length > 0;
+            nickname <=> root.nickname;
+            connect => { root.open-join(); }
+            add-server => { root.open-add(); }
+            toggle-favorite => { root.toggle-favorite(); }
+            refresh => { root.retry(); }
+            clear-recent => { root.clear-recent(); }
+            copy-info => { root.copy-info(); }
+            create-shortcut => { root.create-shortcut(); }
+            toggle-side-lists => { root.toggle-side-lists(); }
+            open-gallery => { root.open-gallery(); }
+            open-settings => { root.open-settings(); }
+            open-diagnosis => { root.open-diagnosis(); }
+            open-about => { root.open-section(6); }
+            nickname-edited(text) => { root.nickname-edited(text); }
+        }
+
         // Tabs and nickname
-        HorizontalLayout {
+        if !Theme.client: HorizontalLayout {
             height: 30px;
             padding-left: 13px;
             padding-right: 13px;
@@ -1049,10 +1234,7 @@ export component MainWindow inherits Window {
                 label: item.label;
                 selected: root.tab == i;
                 notice: i == 5 && root.mods-status.updates > 0;
-                clicked => {
-                    root.tab = i;
-                    root.tab-changed(i);
-                }
+                clicked => { root.choose-tab(i); }
             }
 
             Rectangle { horizontal-stretch: 1; }
@@ -1074,7 +1256,7 @@ export component MainWindow inherits Window {
         }
 
         // Search bar
-        search-bar := HorizontalLayout {
+        if !Theme.client: HorizontalLayout {
             height: 52px;
             padding: 11px;
             padding-left: 13px;
@@ -1105,11 +1287,12 @@ export component MainWindow inherits Window {
             Rectangle {
                 horizontal-stretch: 1;
 
-                search-field := Field {
+                Field {
                     width: 100%;
                     height: 100%;
                     inset: 28px;
                     placeholder: App.texts.search;
+                    text <=> root.query;
                     edited(text) => { root.search(text); }
                 }
 
@@ -1120,12 +1303,12 @@ export component MainWindow inherits Window {
                     color: Theme.icon;
                 }
 
-                if search-field.text != "": WindowButton {
+                if root.query != "": WindowButton {
                     x: parent.width - self.width - 2px;
                     icon: @image-url("icons/window_close.svg");
                     tip: App.texts.clear-search;
                     clicked => {
-                        search-field.text = "";
+                        root.query = "";
                         root.search("");
                     }
                 }
@@ -1138,7 +1321,7 @@ export component MainWindow inherits Window {
                 background: Theme.green;
                 icon: @image-url("icons/play.svg");
                 icon-size: 19px;
-                icon-color: #ffffffdd;
+                icon-color: Theme.on-green.with-alpha(0.87);
                 tip: App.texts.play;
                 clickable: true;
                 clicked => { root.open-join(); }
@@ -1151,7 +1334,7 @@ export component MainWindow inherits Window {
                 background: Theme.favorite-box;
                 icon: root.selected.favorite ? @image-url("icons/fav_remove.svg") : @image-url("icons/fav_add.svg");
                 icon-size: 16px;
-                icon-color: #ffffffdd;
+                icon-color: Theme.on-favorite;
                 tip: root.selected.favorite ? App.texts.remove-favorite : App.texts.add-favorite;
                 clickable: true;
                 clicked => { root.toggle-favorite(); }
@@ -1176,7 +1359,7 @@ export component MainWindow inherits Window {
                 background: Theme.green;
                 icon: @image-url("icons/add.svg");
                 icon-size: 16px;
-                icon-color: #ffffffdd;
+                icon-color: Theme.on-green.with-alpha(0.87);
                 tip: App.texts.add-server;
                 clickable: true;
                 clicked => { root.open-add(); }
@@ -1190,28 +1373,36 @@ export component MainWindow inherits Window {
                 icon-color: Theme.icon;
                 tip: root.side-lists ? App.texts.hide-side-lists : App.texts.show-side-lists;
                 clickable: true;
-                clicked => {
-                    root.side-lists = !root.side-lists;
-                    root.side-lists-changed(root.side-lists);
-                }
+                clicked => { root.toggle-side-lists(); }
             }
         }
 
         // Lists
         HorizontalLayout {
             vertical-stretch: 1;
-            padding-left: 13px;
-            padding-right: 13px;
-            spacing: 13px;
+            padding-left: Theme.client ? 0px : 13px;
+            padding-right: Theme.client ? 0px : 13px;
+            spacing: Theme.client ? 3px : 13px;
 
             Rectangle {
                 horizontal-stretch: 1;
-                border-radius: 6px;
+                border-radius: Theme.box-radius;
                 border-width: 1px;
-                border-color: Theme.border;
-                background: Theme.item;
+                border-color: Theme.edge;
+                background: Theme.list;
 
-                header := HorizontalLayout {
+                if Theme.client: ClassicHeader {
+                    x: list.x;
+                    y: 1px;
+                    width: list.width;
+                    sorted-column: root.sorted-column;
+                    direction: root.sort-direction;
+                    sort(column) => { root.sort(column); }
+                }
+
+                if !Theme.client: ListHeader { width: parent.width - 2px; }
+
+                if !Theme.client: HorizontalLayout {
                     x: list.x;
                     y: 0;
                     width: list.width;
@@ -1225,7 +1416,8 @@ export component MainWindow inherits Window {
                         lit: Theme.icon;
                     }
 
-                    Rectangle { width: 10px; }
+                    // Where the line between the columns is.
+                    Rectangle { width: Theme.bevel ? 5px : 10px; }
 
                     SortHeader {
                         horizontal-stretch: 1;
@@ -1269,17 +1461,13 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                Rectangle {
-                    y: 33px;
-                    height: 1px;
-                    background: Theme.border;
-                }
+                if Theme.bevel: Bevel { sunken: true; }
 
                 list := ListView {
-                    x: 7px;
-                    y: 40px;
+                    x: Theme.client ? 0px : Theme.dense ? 2px : 7px;
+                    y: Theme.client ? 23px : Theme.dense ? 34px : 40px;
                     width: parent.width - self.x - 10px;
-                    height: parent.height - self.y - 7px;
+                    height: parent.height - self.y - (Theme.dense ? 2px : 7px);
                     vertical-scrollbar-policy: always-off;
                     horizontal-scrollbar-policy: always-off;
 
@@ -1294,6 +1482,7 @@ export component MainWindow inherits Window {
                             visible: i != root.dragged;
                             server: server;
                             selected: i == root.selected-index;
+                            odd: mod(i, 2) == 1;
                             clicked => { root.select(i); }
                             double-clicked => {
                                 root.select(i);
@@ -1311,6 +1500,30 @@ export component MainWindow inherits Window {
                                 }
                             ]
                         }
+                    }
+                }
+
+                // Between the columns.
+                if Theme.client && root.servers.length > 0: ClassicGrid {
+                    x: list.x;
+                    y: list.y;
+                    width: list.width;
+                    height: min(list.height, root.servers.length * Theme.row-height);
+                }
+
+                if Theme.dense && !Theme.client && root.servers.length > 0: Rectangle {
+                    private property <length> mode-width: clamp((list.width - 37px) / 3 - 130px, 170px, 420px);
+                    private property <length> ping-x: self.width - 4px - Theme.ping-width;
+
+                    x: list.x;
+                    y: list.y;
+                    width: list.width;
+                    height: min(list.height, root.servers.length * Theme.row-height);
+
+                    for x in [33px, self.ping-x - self.mode-width - Theme.players-width, self.ping-x - self.mode-width, self.ping-x]: Rectangle {
+                        x: x;
+                        width: 1px;
+                        background: Theme.border.with-alpha(0.5);
                     }
                 }
 
@@ -1445,7 +1658,28 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if root.side-lists: VerticalLayout {
+            if root.side-lists && Theme.client: VerticalLayout {
+                width: root.width * 0.28;
+                spacing: 3px;
+
+                ClassicEntries {
+                    vertical-stretch: 5;
+                    left: App.texts.player;
+                    right: App.texts.score;
+                    entries: root.players;
+                    hint: root.players-hint;
+                }
+
+                ClassicEntries {
+                    vertical-stretch: 4;
+                    split: 0.4;
+                    left: App.texts.rule;
+                    right: App.texts.value;
+                    entries: root.rules;
+                }
+            }
+
+            if root.side-lists && !Theme.client: VerticalLayout {
                 width: (root.width - 39px) * 0.23;
 
                 Entries {
@@ -1455,7 +1689,7 @@ export component MainWindow inherits Window {
                     right: App.texts.score;
                     vertical-stretch: 3;
                     entries: root.players;
-                    hint: !root.has-selection ? App.texts.select-for-players : root.players-hidden && root.players.length == 0 ? App.texts.players-hidden : "";
+                    hint: root.players-hint;
                     row-height: 26px;
                     badge-height: 18px;
                 }
@@ -1506,7 +1740,7 @@ export component MainWindow inherits Window {
         }
 
         // Selected server
-        if root.has-selection: Rectangle {
+        if root.has-selection && !Theme.client: Rectangle {
             height: 121px;
 
             Rectangle {
@@ -1514,10 +1748,12 @@ export component MainWindow inherits Window {
                 y: 10px;
                 width: parent.width - 26px;
                 height: 98px;
-                border-radius: 6px;
+                border-radius: Theme.box-radius;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.edge;
                 background: Theme.item;
+
+                if Theme.bevel: Bevel { }
 
                 HorizontalLayout {
                     padding: 8px;
@@ -1540,10 +1776,12 @@ export component MainWindow inherits Window {
                             text: root.selected.address;
 
                             Rectangle {
-                                border-radius: Theme.radius;
+                                border-radius: Theme.button-radius;
                                 border-width: 1px;
-                                border-color: Theme.border;
+                                border-color: Theme.edge;
                                 background: copy-touch.has-hover ? Theme.button-hover : Theme.button;
+
+                                if Theme.bevel: Bevel { sunken: copy-touch.pressed; }
                                 HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
@@ -1611,10 +1849,12 @@ export component MainWindow inherits Window {
                             alignment: start;
                             spacing: 6px;
                             Rectangle {
-                                border-radius: Theme.radius;
+                                border-radius: Theme.button-radius;
                                 border-width: 1px;
-                                border-color: Theme.border;
+                                border-color: Theme.edge;
                                 background: favorite-touch.has-hover ? Theme.button-hover : Theme.button;
+
+                                if Theme.bevel: Bevel { sunken: favorite-touch.pressed; }
                                 HorizontalLayout {
                                     padding-left: 8px;
                                     padding-right: 8px;
@@ -1659,15 +1899,65 @@ export component MainWindow inherits Window {
             }
         }
 
-        if !root.has-selection: Rectangle { height: 13px; }
+        if !root.has-selection && !Theme.client: Rectangle { height: 13px; }
+
+        if Theme.client: ClassicPanel {
+            query <=> root.query;
+            only-omp: root.only-omp;
+            only-samp: root.only-samp;
+            only-with-players: root.only-with-players;
+            only-unlocked: root.only-unlocked;
+            filtering: root.filtering;
+            has-selection: root.has-selection;
+            selected: root.selected;
+            connection: root.connection;
+            search(text) => { root.search(text); }
+            filter-toggled(option) => { root.filter-toggled(option); }
+            choose-languages => { root.open-filter(); }
+            clear-filters => { root.filter-cleared(); }
+            copy-address => {
+                root.copy-text(root.selected.address);
+                root.address-copied();
+            }
+            open-website => { Platform.open-url(root.selected.website-url); }
+            changed plot-width => { root.chart-resized(self.plot-width, self.plot-height); }
+            init => { root.chart-resized(self.plot-width, self.plot-height); }
+        }
+
+        // The tabs of the client, in its order.
+        if Theme.client: HorizontalLayout {
+            height: 27px;
+            padding-left: 6px;
+            padding-bottom: 5px;
+            spacing: 4px;
+            alignment: start;
+
+            for item in [
+                { tab: 2, label: App.texts.favorites },
+                { tab: 0, label: App.texts.internet },
+                { tab: 1, label: App.texts.partners },
+                { tab: 3, label: App.texts.recent },
+                { tab: 4, label: App.texts.profiles },
+                { tab: 5, label: App.texts.mods },
+            ]: ClassicTab {
+                label: item.label;
+                selected: root.tab == item.tab;
+                notice: item.tab == 5 && root.mods-status.updates > 0;
+                clicked => { root.choose-tab(item.tab); }
+            }
+        }
+
+        status-bar := StatusBar {
+            totals: root.totals;
+            message: root.load-state == 0 ? App.texts.loading : root.load-state == 2 ? App.texts.load-failed : "";
+        }
     }
 
     if root.tab == 4: ProfilesView {
         x: 0;
-        // Below the tabs.
-        y: search-bar.y;
+        y: root.views-y;
         width: root.width;
-        height: root.height - self.y;
+        height: root.views-height;
         profiles: root.profiles;
         lacks-components: root.components.lacks-essential;
         use(index) => { root.use-profile(index); }
@@ -1680,9 +1970,9 @@ export component MainWindow inherits Window {
 
     if root.tab == 5: ModsView {
         x: 0;
-        y: search-bar.y;
+        y: root.views-y;
         width: root.width;
-        height: root.height - self.y;
+        height: root.views-height;
         mods: root.mods;
         categories: root.mod-categories;
         status: root.mods-status;
@@ -1925,6 +2215,9 @@ export component MainWindow inherits Window {
         model-cache <=> root.model-cache;
         links-enabled: root.links-enabled;
         skip-loading: root.skip-loading;
+        first-person: root.first-person;
+        skip-cinematic: root.skip-cinematic;
+        field-of-view: root.field-of-view;
         discord: root.discord;
         auto-update: root.auto-update;
         auto-mods: root.auto-mods;
@@ -1946,6 +2239,10 @@ export component MainWindow inherits Window {
         ask-reset => { root.dialog = Dialog.reset; }
         toggle-links => { root.toggle-links(); }
         toggle-skip-loading => { root.toggle-skip-loading(); }
+        toggle-first-person => { root.toggle-first-person(); }
+        toggle-skip-cinematic => { root.toggle-skip-cinematic(); }
+        toggle-field-of-view => { root.toggle-field-of-view(); }
+        field-of-view-changed(value) => { root.field-of-view-changed(value); }
         toggle-discord => { root.toggle-discord(); }
         toggle-auto-update => { root.toggle-auto-update(); }
         toggle-auto-mods => { root.toggle-auto-mods(); }
@@ -1978,12 +2275,14 @@ export component MainWindow inherits Window {
         copy-report => { root.copy-report(); }
     }
 
+    if Theme.bevel: Bevel { }
+
     if root.toast != "": Rectangle {
         // Above the panel of the selected server, which has buttons.
-        y: root.height - self.height - (root.has-selection && root.tab < 4 ? 131px : 25px);
+        y: root.height - self.height - (Theme.client ? (root.tab < 4 ? 184px : 60px) : root.has-selection && root.tab < 4 ? 161px : 55px);
         width: min(toast-content.preferred-width, root.width - 40px);
         height: 40px;
-        border-radius: 6px;
+        border-radius: Theme.box-radius;
         border-width: 1px;
         border-color: root.toast-tone;
         background: Theme.row;
@@ -2027,7 +2326,7 @@ export component MainWindow inherits Window {
         height: 26px;
         border-radius: Theme.radius;
         border-width: 1px;
-        border-color: Theme.button-hover;
+        border-color: Theme.bevel ? Theme.relief-darkest : Theme.button-hover;
         background: Theme.background;
 
         tip-text := Label {

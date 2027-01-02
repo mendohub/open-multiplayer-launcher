@@ -23,7 +23,7 @@ fn contrast(one: &str, other: &str) -> f64 {
 fn every_theme_can_be_read() {
     let source = include_str!("../ui/common.slint");
     let (_, list) = source.split_once("<[ThemeColors]> all: [").unwrap();
-    let (list, _) = list.split_once("];").unwrap();
+    let (list, groups) = list.split_once("];").unwrap();
     let mut codes = HashSet::new();
     for theme in list.split('{').skip(1) {
         let values: HashMap<_, _> = theme
@@ -32,7 +32,8 @@ fn every_theme_can_be_read() {
             .collect();
         let code = values["code"];
         assert!(codes.insert(code), "{code} is twice");
-        let text = if values["light"] == "true" { "#1C1B22" } else { "#FAFAFA" };
+        let usual = if values["light"] == "true" { "#1C1B22" } else { "#FAFAFA" };
+        let text = values.get("text").copied().unwrap_or(usual);
         for under in ["background", "item", "input", "button", "button-hover", "row"] {
             assert!(contrast(text, values[under]) > 7.0, "{code}: text over {under}");
         }
@@ -41,5 +42,15 @@ fn every_theme_can_be_read() {
         }
         assert!(contrast(values["on-accent"], values["accent"]) > 3.0, "{code}: over accent");
     }
+    // Every one is in a group, to be chosen.
+    let (groups, _) = groups.split_once("];").unwrap();
+    let mut shown = 0;
+    for group in groups.split("first: ").skip(1) {
+        let (first, rest) = group.split_once(", count: ").unwrap();
+        let (count, _) = rest.split_once(' ').unwrap();
+        assert_eq!(first.parse::<usize>().unwrap(), shown);
+        shown += count.parse::<usize>().unwrap();
+    }
+    assert_eq!(shown, codes.len());
     assert!(codes.contains("\"original\"") && codes.len() > 1);
 }

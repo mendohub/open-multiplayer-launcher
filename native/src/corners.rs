@@ -5,7 +5,7 @@ use slint::winit_030::winit::window::Window;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_ROUND,
+    DWMWCP_DONOTROUND, DWMWCP_ROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
@@ -24,15 +24,16 @@ pub fn handle(window: &Window) -> Option<HWND> {
 }
 
 /// Windows 11 does it by itself, also when the size changes. Returns false
-/// where that is not possible.
-pub fn round_by_system(window: &Window) -> bool {
+/// where that is not possible. Some themes have square corners.
+pub fn round_by_system(window: &Window, is_square: bool) -> bool {
     let Some(hwnd) = handle(window) else { return false };
     // SAFETY: both attributes take a pointer to a 4-byte value, copied by the call.
     let set = |attribute: i32, value: u32| unsafe {
         let value: *const u32 = &value;
         DwmSetWindowAttribute(hwnd, attribute as u32, value.cast(), size_of::<u32>() as u32) >= 0
     };
-    let rounded = set(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND as u32);
+    let corners = if is_square { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
+    let rounded = set(DWMWA_WINDOW_CORNER_PREFERENCE, corners as u32);
     if rounded {
         set(DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE);
     }
@@ -75,11 +76,12 @@ unsafe extern "system" fn without_frame(
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
 }
 
-/// Cuts the window to a rounded shape. To be repeated for every size.
-pub fn cut(window: &Window) {
+/// Cuts the window to its shape. To be repeated for every size.
+pub fn cut(window: &Window, is_square: bool) {
     let Some(hwnd) = handle(window) else { return };
     let size = window.outer_size();
-    let mut diameter = (RADIUS * 2.0 * window.scale_factor()).round() as i32;
+    let radius = if is_square { 0.0 } else { RADIUS };
+    let mut diameter = (radius * 2.0 * window.scale_factor()).round() as i32;
     // SAFETY: the window is alive, and the system owns the region once it is set.
     unsafe {
         if window.is_maximized() {

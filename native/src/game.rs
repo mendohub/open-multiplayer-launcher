@@ -1,5 +1,6 @@
 //! Starts GTA San Andreas connected to a server.
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -16,7 +17,7 @@ use crate::constants::*;
 use crate::errors::*;
 use crate::files::ClientFiles;
 use crate::inject::Patch;
-use crate::{inject, omp_client};
+use crate::{camera, inject, omp_client};
 
 /// Compatibility settings of Windows for the programs that are opened.
 const COMPATIBILITY_VARIABLE: &str = "__COMPAT_LAYER";
@@ -28,37 +29,37 @@ const MAX_MODEL_CACHE_LEN: usize = 240;
 /// waits for that, and SA-MP does not start without a frame drawn there.
 const NO_LOADING_SCREEN: [Patch; 6] = [
     // The fade in returns right away.
-    Patch { address: 0x590860, original: &[0x51, 0x56], replacement: &[0xc3] },
+    Patch { address: 0x590860, original: &[0x51, 0x56], replacement: Cow::Borrowed(&[0xc3]) },
     // The wait before loading: one frame instead of 200,
     Patch {
         address: 0x5909aa,
         original: &[0xbe, 0xc8, 0x00, 0x00, 0x00],
-        replacement: &[0xbe, 0x01, 0x00, 0x00, 0x00],
+        replacement: Cow::Borrowed(&[0xbe, 0x01, 0x00, 0x00, 0x00]),
     },
     // with nothing in it (jumps to 0x590a00),
     Patch {
         address: 0x5909de,
         original: &[0xe8, 0x7d, 0xf5, 0xff, 0xff],
-        replacement: &[0xeb, 0x20],
+        replacement: Cow::Borrowed(&[0xeb, 0x20]),
     },
     // and without the 50 of its fade out (jumps to 0x590aaf).
     Patch {
         address: 0x590a1d,
         original: &[0xbe, 0x32, 0x00, 0x00, 0x00],
-        replacement: &[0xe9, 0x8d, 0x00, 0x00, 0x00],
+        replacement: Cow::Borrowed(&[0xe9, 0x8d, 0x00, 0x00, 0x00]),
     },
     // The one that draws it each time the bar moves returns right away too.
     Patch {
         address: 0x590570,
         original: &[0xa1, 0x3c, 0x70, 0xc1, 0x00, 0x50],
-        replacement: &[0xc3],
+        replacement: Cow::Borrowed(&[0xc3]),
     },
     // The one that changes the image, and frees them all at the end, jumps over
     // its fading (to 0x590c9e).
     Patch {
         address: 0x590acc,
         original: &[0xc6, 0x05, 0x1c, 0xb3, 0xba, 0x00, 0x01],
-        replacement: &[0xe9, 0xcd, 0x01, 0x00, 0x00],
+        replacement: Cow::Borrowed(&[0xe9, 0xcd, 0x01, 0x00, 0x00]),
     },
 ];
 
@@ -75,6 +76,7 @@ pub struct Launch {
     pub omp_client: bool,
     /// Start without the loading screen of the game.
     pub skip_loading: bool,
+    pub camera: camera::Options,
 }
 
 pub fn has_game(dir: &Path) -> bool {
@@ -212,6 +214,10 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
                 warn!("Could not skip all the loading screen: {error}");
             }
         }
+    }
+    // The game can be played without it.
+    if let Err(error) = camera::apply(&game, &launch.camera) {
+        warn!("Could not change the cameras: {error}");
     }
     if let Some(omp) = omp {
         inject::inject(&mut game, &omp)?;

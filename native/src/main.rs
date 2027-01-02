@@ -3,6 +3,7 @@
 
 mod archives;
 mod args;
+mod camera;
 mod catalog;
 mod clone;
 mod components;
@@ -95,6 +96,8 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 const SEARCH_DELAY: Duration = Duration::from_millis(350);
 /// What the window does when it is minimized, before releasing its memory.
 const MINIMIZE_TIME: Duration = Duration::from_secs(2);
+/// How often the players of the whole list are counted again.
+const COUNTS_TIME: Duration = Duration::from_secs(10 * 60);
 const TOAST_TIME: Duration = Duration::from_millis(2500);
 const TOAST_LETTER_TIME: Duration = Duration::from_millis(60);
 
@@ -143,6 +146,14 @@ struct State {
 
 impl State {
     /// Adds a server, or updates it with what the public list says.
+    /// The ones on screen, and some more around them.
+    fn visible_servers(&self) -> &[usize] {
+        let (first, count) = self.visible;
+        let start = first.saturating_sub(OVERSCAN_ROWS).min(self.rows.len());
+        let end = (first + count + OVERSCAN_ROWS).min(self.rows.len());
+        &self.rows[start..end]
+    }
+
     fn add(&mut self, server: Server) -> usize {
         let key = server.key();
         if let Some(&index) = self.by_key.get(&key) {
@@ -274,6 +285,7 @@ impl Model for ServerModel {
             mode: server.mode.as_str().into(),
             players: slint::format!("{}", server.players),
             max_players: slint::format!("{}", server.max_players),
+            language: server.language.as_str().into(),
             omp: server.omp,
             locked: server.password,
             signal: signal(server),
@@ -300,6 +312,7 @@ struct Ui {
     toast_timer: slint::Timer,
     covers_timer: slint::Timer,
     chats_timer: slint::Timer,
+    counts_timer: slint::Timer,
     /// The name of the executable changed, and the user was not told yet.
     custom_exe_edited: Cell<bool>,
     /// The launcher was opened by a shortcut, and its window was not needed yet.
@@ -400,11 +413,8 @@ impl Ui {
 
     fn send_visible(&self) {
         let state = self.state.borrow();
-        let (first, count) = state.visible;
-        let start = first.saturating_sub(OVERSCAN_ROWS).min(state.rows.len());
-        let end = (first + count + OVERSCAN_ROWS).min(state.rows.len());
         let visible =
-            state.rows[start..end].iter().filter_map(|&i| state.servers[i].addr).collect();
+            state.visible_servers().iter().filter_map(|&i| state.servers[i].addr).collect();
         let _ = self.commands.send(Command::Visible(visible));
     }
 
@@ -606,9 +616,19 @@ impl Ui {
     fn apply_theme(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let theme = window.global::<Theme>();
-        let chosen = self.state.borrow().store.data.theme.clone();
+        let chosen = match self.state.borrow().store.data.theme.as_str() {
+            // They do not exist anymore: the closest one.
+            "light" | "sand" => "openmp-light".to_string(),
+            code => code.to_string(),
+        };
         let index = theme.get_all().iter().position(|colors| colors.code == chosen.as_str());
         theme.set_current(index.unwrap_or_default() as i32);
+        let is_square = theme.get_square();
+        window.window().with_winit_window(|window| {
+            if !corners::round_by_system(window, is_square) {
+                corners::cut(window, is_square);
+            }
+        });
     }
 
     /// Counts the whole public list, whatever the filters show.
@@ -616,23 +636,49 @@ impl Ui {
         let Some(window) = self.window.upgrade() else { return };
         let state = self.state.borrow();
         if state.listed.is_empty() {
-            window.set_totals(SharedString::new());
+            window.set_totals(Totals::default());
             return;
         }
         let servers = || state.listed.iter().map(|&index| &state.servers[index]);
         let omp = servers().filter(|server| server.omp).count();
         let players = servers().map(|server| server.players as usize).sum();
-        let texts = window.global::<App>().get_texts();
         let language = Language::from_code(&state.store.data.language);
-        window.set_totals(slint::format!(
-            "{} {}  ·  {} {}  ·  {} {}",
-            language.number(state.listed.len() - omp),
-            texts.samp_servers,
-            language.number(omp),
-            texts.omp_servers,
-            language.number(players),
-            texts.players_online,
-        ));
+        window.set_totals(Totals {
+            samp: slint::format!("{}", language.number(state.listed.len() - omp)),
+            omp: slint::format!("{}", language.number(omp)),
+            players: slint::format!("{}", language.number(players)),
+        });
+    }
+
+    /// The servers on screen say how many players they have, but the rest would
+    /// keep forever the ones they had when the launcher was opened.
+    fn refresh_counts(&self) {
+        let Some(window) = self.window.upgrade() else { return };
+        let is_away = self.hidden.get() || window.window().is_minimized();
+        if is_away || self.state.borrow().listed.is_empty() {
+            return;
+        }
+        std::thread::spawn(|| match net::fetch_servers() {
+            Ok(servers) => with_ui(move |ui| ui.take_counts(&servers)),
+            Err(error) => log::warn!("Could not refresh the players: {error}"),
+        });
+    }
+
+    /// In their place: the list does not move while the user looks at it.
+    fn take_counts(&self, servers: &[Server]) {
+        {
+            let mut state = self.state.borrow_mut();
+            let on_screen: HashSet<usize> = state.visible_servers().iter().copied().collect();
+            for server in servers {
+                let Some(&index) = state.by_key.get(&server.key()) else { continue };
+                if !on_screen.contains(&index) && state.selected != Some(index) {
+                    state.servers[index].players = server.players;
+                    state.servers[index].max_players = server.max_players;
+                }
+            }
+        }
+        self.refresh_totals();
+        log::info!("Players refreshed");
     }
 
     fn refresh_nicknames(&self) {
@@ -788,6 +834,9 @@ impl Ui {
         self.look_for_mod_updates();
         updates::check();
         load_list();
+        self.counts_timer.start(slint::TimerMode::Repeated, COUNTS_TIME, || {
+            with_ui(|ui| ui.refresh_counts());
+        });
     }
 
     /// The user did not see the window because of a shortcut, and has to.
@@ -929,6 +978,7 @@ fn compare(a: &Server, b: &Server, column: Column) -> Ordering {
         Column::Ping => a.ping.unwrap_or(u32::MAX).cmp(&b.ping.unwrap_or(u32::MAX)),
         Column::Mode => a.mode.to_lowercase().cmp(&b.mode.to_lowercase()),
         Column::Players => a.players.cmp(&b.players),
+        Column::Language => a.language.to_lowercase().cmp(&b.language.to_lowercase()),
     }
 }
 
@@ -1035,6 +1085,7 @@ fn main() -> Result<(), slint::PlatformError> {
         toast_timer: slint::Timer::default(),
         covers_timer: slint::Timer::default(),
         chats_timer: slint::Timer::default(),
+        counts_timer: slint::Timer::default(),
         custom_exe_edited: Cell::new(false),
         hidden: Cell::new(is_hidden),
     });
@@ -1121,6 +1172,7 @@ fn describe_start(data: &store::Data) {
         data.auto_update_launcher,
         data.auto_update_mods
     );
+    log::info!("{:?}", data.camera());
     std::thread::spawn(|| log::info!("{}", diagnosis::system()));
 }
 
@@ -1195,13 +1247,15 @@ fn connect_list(window: &MainWindow, ui: &Rc<Ui>) {
     let mut mouse = PhysicalPosition::default();
     window.window().on_winit_window_event(move |window, event| {
         if let WindowEvent::Resized(_) = event {
+            let is_square =
+                weak.upgrade().is_some_and(|window| window.global::<Theme>().get_square());
             window.with_winit_window(|window| {
                 let is_rounded = *rounded.get_or_insert_with(|| {
                     corners::hide_old_frame(window);
-                    corners::round_by_system(window)
+                    corners::round_by_system(window, is_square)
                 });
                 if !is_rounded {
-                    corners::cut(window);
+                    corners::cut(window, is_square);
                 }
             });
         }

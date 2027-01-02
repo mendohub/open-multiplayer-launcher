@@ -10,6 +10,8 @@ use crate::{App, MainWindow};
 const LOGO_SIZE: f32 = 19.0;
 const LARGE_LOGO_SIZE: f32 = 44.0;
 const SERVER_ICON_SIZE: f32 = 20.0;
+/// In the table of the theme that looks like the client of SA-MP.
+const SMALL_ICON_SIZE: f32 = 14.0;
 
 pub fn load(window: &MainWindow, scale: f32) {
     let app = window.global::<App>();
@@ -18,6 +20,8 @@ pub fn load(window: &MainWindow, scale: f32) {
     app.set_logo_large(reduce(app.get_logo_source(), size(LARGE_LOGO_SIZE)));
     app.set_omp_icon(reduce(app.get_omp_source(), size(SERVER_ICON_SIZE)));
     app.set_samp_icon(reduce(app.get_samp_source(), size(SERVER_ICON_SIZE)));
+    app.set_omp_small(reduce(app.get_omp_source(), size(SMALL_ICON_SIZE)));
+    app.set_samp_small(reduce(app.get_samp_source(), size(SMALL_ICON_SIZE)));
 }
 
 fn reduce(image: Image, size: u32) -> Image {

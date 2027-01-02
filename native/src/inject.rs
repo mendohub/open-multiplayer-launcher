@@ -1,5 +1,6 @@
 //! Loads the SA-MP client into the game that the launcher has just started.
 
+use std::borrow::Cow;
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
@@ -147,7 +148,8 @@ fn wait_for_module(game: &mut Child, name: &str, timeout: Duration) -> Result<HM
     }
 }
 
-fn find_module(game: &Child, name: &str) -> Option<HMODULE> {
+/// Where the library of that name is in the game.
+pub fn find_module(game: &Child, name: &str) -> Option<HMODULE> {
     let process = game.as_raw_handle() as HANDLE;
     let mut modules: [HMODULE; PROCESS_MODULE_BUFFER_SIZE] =
         [std::ptr::null_mut(); PROCESS_MODULE_BUFFER_SIZE];
@@ -249,39 +251,62 @@ fn load_library(game: &Child, remote_kernel32: HMODULE, dll: &Path) -> Result<()
 }
 
 /// A change in the code of the game.
-pub struct Patch {
+pub struct Patch<'a> {
     pub address: usize,
-    pub original: &'static [u8],
+    pub original: &'a [u8],
     /// Never longer than the original.
-    pub replacement: &'static [u8],
+    pub replacement: Cow<'a, [u8]>,
 }
 
 /// Changes the code of the game only where it is the expected one: other mods
 /// and versions of the game change it.
 pub fn apply(game: &Child, patch: &Patch) -> Result<()> {
+    apply_all(game, std::slice::from_ref(patch))
+}
+
+/// The same with changes that need each other: all of them, or none.
+pub fn apply_all(game: &Child, patches: &[Patch]) -> Result<()> {
     let process = game.as_raw_handle() as HANDLE;
-    let address = patch.address as *const c_void;
-    let mut current = vec![0u8; patch.original.len()];
-    // SAFETY: the process handle is valid while `game` lives, and the sizes are
-    // the ones of the buffers. An address that the game does not have only
-    // makes the calls fail.
+    for patch in patches {
+        let mut current = vec![0u8; patch.original.len()];
+        read_into(game, patch.address, &mut current)?;
+        if current != patch.original {
+            let error = format!("unexpected code at {:#x}", patch.address);
+            return Err(LauncherError::Injection(error));
+        }
+    }
+    for patch in patches {
+        // SAFETY: as above.
+        let written = unsafe {
+            let (address, code) = (patch.address as *const c_void, &patch.replacement);
+            let len = code.len();
+            WriteProcessMemory(process, address, code.as_ptr().cast(), len, std::ptr::null_mut())
+        };
+        if written == 0 {
+            return Err(last_error("change the game"));
+        }
+    }
+    Ok(())
+}
+
+/// What the game has in its memory at that address.
+pub fn read<const LEN: usize>(game: &Child, address: usize) -> Result<[u8; LEN]> {
+    let mut bytes = [0; LEN];
+    read_into(game, address, &mut bytes)?;
+    Ok(bytes)
+}
+
+fn read_into(game: &Child, address: usize, bytes: &mut [u8]) -> Result<()> {
+    let process = game.as_raw_handle() as HANDLE;
+    // SAFETY: the process handle is valid while `game` lives, and the size is
+    // the one of the buffer. An address that the game does not have only makes
+    // the call fail.
     let read = unsafe {
-        let buffer = current.as_mut_ptr().cast();
-        ReadProcessMemory(process, address, buffer, current.len(), std::ptr::null_mut())
+        let (address, buffer) = (address as *const c_void, bytes.as_mut_ptr().cast());
+        ReadProcessMemory(process, address, buffer, bytes.len(), std::ptr::null_mut())
     };
     if read == 0 {
         return Err(last_error("read the game"));
-    }
-    if current != patch.original {
-        return Err(LauncherError::Injection(format!("unexpected code at {:#x}", patch.address)));
-    }
-    // SAFETY: as above.
-    let written = unsafe {
-        let code = patch.replacement;
-        WriteProcessMemory(process, address, code.as_ptr().cast(), code.len(), std::ptr::null_mut())
-    };
-    if written == 0 {
-        return Err(last_error("change the game"));
     }
     Ok(())
 }

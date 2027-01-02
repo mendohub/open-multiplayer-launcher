@@ -11,7 +11,7 @@ component ShotCard inherits Rectangle {
     Rectangle {
         y: 0;
         height: root.image-height;
-        border-radius: 5px;
+        border-radius: max(0px, Theme.box-radius - 1px);
         background: root.shot.image.width > 0 ? transparent : Theme.item;
 
         if root.shot.image.width == 0: Icon {
@@ -28,7 +28,7 @@ component ShotCard inherits Rectangle {
         }
 
         Rectangle {
-            border-radius: 5px;
+            border-radius: max(0px, Theme.box-radius - 1px);
             border-width: 1px;
             border-color: touch.has-hover ? Theme.accent : Theme.border;
         }
@@ -294,9 +294,9 @@ export component GalleryWindow inherits Modal {
 
             Rectangle {
                 width: 190px;
-                border-radius: 6px;
+                border-radius: Theme.box-radius;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.edge;
 
                 chat-list := ListView {
                     x: 6px;
@@ -324,9 +324,9 @@ export component GalleryWindow inherits Modal {
 
             Rectangle {
                 horizontal-stretch: 1;
-                border-radius: 6px;
+                border-radius: Theme.box-radius;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.edge;
                 background: Theme.item;
 
                 line-list := ListView {

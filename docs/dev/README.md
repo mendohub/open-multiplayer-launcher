@@ -20,6 +20,7 @@ It is a fork of the open.mp launcher, keeps its name and logos, and is not offic
 | Know what a Rust file does and what it offers | [modules.md](./modules.md) |
 | Change how something looks | [interface.md](./interface.md) |
 | Know what is saved, where, and in which format | [data.md](./data.md) |
+| Change something inside the game, or know how it works | [game.md](./game.md) |
 | Build, test, or try it in the real window | [testing.md](./testing.md) |
 | Avoid mistakes that were already made, or know why something is the way it is | [pitfalls.md](./pitfalls.md) |
 | Publish a version or a mod (in Spanish) | [publicar.md](../publicar.md) |
@@ -55,6 +56,7 @@ Paths are from `native/`.
 | How the game is started | `src/game.rs`, then `src/inject.rs` | |
 | The changes made to `omp-client.dll` | `src/omp_client.rs` | |
 | Skipping the loading screen | `src/game.rs`, `src/omp_client.rs` | |
+| The cameras of the game: first person, cinematic, field of view | `src/camera.rs`, [game.md](./game.md) | `SettingsWindow` in `ui/dialogs.slint` |
 | Knowing that the game is open or closed | `src/running.rs` | |
 | Why the game failed, and the report | `src/crash.rs`, `src/diagnosis.rs` | `CrashWindow` and Diagnosis in `ui/dialogs.slint` |
 | Profiles | `src/profiles.rs` | `ui/profiles.slint` |

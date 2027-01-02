@@ -105,10 +105,10 @@ In `Theme`, in `ui/common.slint`. Search for who uses it before changing it (`rg
 
 ## Add a theme
 
-1. In `ui/common.slint`, one more in `Theme.all`. Its `code` is saved in the settings of the user: never change it later.
+1. In `ui/common.slint`, one more in `Theme.all`. Its `code` is saved in the settings of the user: never change it later. Its `look` says how the buttons, tabs and lists are: see [interface.md](./interface.md#colors-and-sizes). `text` and `title` are only for the ones that need them.
 2. Its name, like `theme-blue`: [add a text](#change-or-add-a-text).
-3. The cards of the settings are in rows of four. With more than two rows, change the height in `ui/dialogs.slint`, next to `ThemeCard`.
-4. `cargo test --target i686-pc-windows-msvc --test themes` checks that it can be read.
+3. Its group, in `Theme.groups`: each one shows the next `count` themes of the list, in rows of four. With more rows, look at whether the settings still fit in the window.
+4. `cargo test --target i686-pc-windows-msvc --test themes` checks that it can be read, and that it is in a group.
 
 ## Add a tab
 

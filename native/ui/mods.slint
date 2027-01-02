@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { App, ErrorBox, Fact, Field, Icon, IconBox, InstallButton, Label, Modal, ModAction, ModCategory, ModRow, ModsStatus, ModState, OwnMod, TextButton, Theme, ThinScrollBar } from "common.slint";
+import { App, Bevel, ErrorBox, Fact, Field, Icon, IconBox, InstallButton, Label, Look, ModAction, Modal, ModCategory, ModRow, ModsStatus, ModState, OwnMod, TextButton, Theme, ThinScrollBar } from "common.slint";
 
 component Badge inherits Rectangle {
     in property <ModState> state;
@@ -75,9 +75,9 @@ component ModCard inherits Rectangle {
     private property <bool> enabled: root.status.has-game && !root.status.busy;
     private property <bool> has-files: root.mod.installed-version != "";
 
-    border-radius: 6px;
+    border-radius: Theme.box-radius;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.edge;
     background: Theme.item;
 
     VerticalLayout {
@@ -86,7 +86,7 @@ component ModCard inherits Rectangle {
 
         Rectangle {
             height: root.cover-height;
-            border-radius: 5px;
+            border-radius: max(0px, Theme.box-radius - 1px);
             background: root.mod.cover.width > 0 ? transparent : Theme.background;
 
             if root.mod.cover.width == 0: Icon {
@@ -251,10 +251,12 @@ export component CategoryButton inherits Rectangle {
     callback clicked;
 
     height: 30px;
-    border-radius: Theme.radius;
+    border-radius: Theme.button-radius;
     border-width: 1px;
-    border-color: root.selected ? Theme.accent : touch.has-hover ? Theme.button-hover : Theme.border;
-    background: Theme.item;
+    border-color: Theme.tab-edge(root.selected, touch.has-hover);
+    background: Theme.look == Look.plain ? (root.selected ? Theme.row : transparent) : Theme.tab-color(root.selected, touch.has-hover);
+
+    if Theme.bevel: Bevel { sunken: root.selected || touch.pressed; }
 
     HorizontalLayout {
         padding-left: 11px;
@@ -265,14 +267,14 @@ export component CategoryButton inherits Rectangle {
             text: root.name;
             font-size: 14px;
             font-weight: 600;
-            color: root.selected ? Theme.accent : Theme.text;
+            color: root.selected ? Theme.on-tab : Theme.text;
             opacity: root.selected || touch.has-hover ? 1 : 0.7;
         }
 
         Label {
             text: root.count;
             font-size: 12.5px;
-            color: Theme.placeholder;
+            color: root.selected && Theme.look == Look.terminal ? Theme.on-tab : Theme.placeholder;
         }
     }
 

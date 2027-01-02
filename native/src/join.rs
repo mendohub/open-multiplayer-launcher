@@ -344,6 +344,7 @@ impl Ui {
                 data_dir: state.store.dir.clone(),
                 omp_client: true,
                 skip_loading: state.store.data.skip_loading_screen,
+                camera: state.store.data.camera(),
             };
             info!(
                 "Joining {} with the game in {}, SA-MP {:?}, skipping the loading screen: {}",
@@ -516,6 +517,7 @@ pub fn launch_direct(direct: args::Direct, settings: &store::Data) -> Result<(),
             data_dir: store::data_dir(),
             omp_client: direct.omp_client,
             skip_loading: settings.skip_loading_screen,
+            camera: settings.camera(),
         };
         game::launch(&launch, &|_| ()).map(drop).map_err(Failure::Launch)
     });
