@@ -35,7 +35,16 @@ pub struct Filter {
     pub only_samp: bool,
     pub only_with_players: bool,
     pub only_unlocked: bool,
+    pub only_with_room: bool,
     pub languages: [bool; LANGUAGES.len()],
+    /// The ones that were written instead of chosen. Any of them is enough.
+    written: Vec<Written>,
+}
+
+enum Written {
+    /// One of `LANGUAGES`.
+    Known(usize),
+    Text(String),
 }
 
 impl Filter {
@@ -44,6 +53,8 @@ impl Filter {
             || self.only_samp
             || self.only_with_players
             || self.only_unlocked
+            || self.only_with_room
+            || !self.written.is_empty()
             || self.languages.contains(&true)
     }
 
@@ -59,8 +70,24 @@ impl Filter {
                 self.only_omp = false;
             }
             2 => self.only_with_players = !self.only_with_players,
-            _ => self.only_unlocked = !self.only_unlocked,
+            3 => self.only_unlocked = !self.only_unlocked,
+            _ => self.only_with_room = !self.only_with_room,
         }
+    }
+
+    /// Languages with commas between them. `names` are the ones that the user
+    /// reads, as the servers do not write "Inglés".
+    pub fn write_languages(&mut self, text: &str, names: &[&str]) {
+        let texts = text.split(',').map(plain).filter(|text| !text.is_empty());
+        self.written = texts
+            .map(|text| {
+                let is_known = |index: &usize| {
+                    names.get(*index).is_some_and(|name| plain(name) == text)
+                        || LANGUAGES[*index].iter().any(|name| plain(name) == text)
+                };
+                (0..LANGUAGES.len()).find(is_known).map_or(Written::Text(text), Written::Known)
+            })
+            .collect();
     }
 
     pub fn allows(&self, server: &Server) -> bool {
@@ -68,22 +95,54 @@ impl Filter {
             && (!self.only_samp || !server.omp)
             && (!self.only_with_players || server.players > 0)
             && (!self.only_unlocked || !server.password)
+            && (!self.only_with_room || server.players < server.max_players)
             && (!self.languages.contains(&true) || self.allows_language(&server.language))
+            && (self.written.is_empty() || self.allows_written(&server.language))
     }
 
     fn allows_language(&self, language: &str) -> bool {
-        let language = language.to_lowercase();
-        let chosen = LANGUAGES.iter().zip(self.languages).filter(|(_, chosen)| *chosen);
-        chosen.flat_map(|(names, _)| *names).any(|name| {
-            let name = name.to_lowercase();
-            // Codes have to be a word: there is an "es" in "Indonesian".
-            if name.len() <= 3 {
-                language.split(|c: char| !c.is_alphanumeric()).any(|word| word == name)
-            } else {
-                language.contains(&name)
-            }
+        self.languages
+            .iter()
+            .enumerate()
+            .any(|(index, chosen)| *chosen && speaks(&language.to_lowercase(), index))
+    }
+
+    fn allows_written(&self, language: &str) -> bool {
+        self.written.iter().any(|written| match written {
+            Written::Known(index) => speaks(&language.to_lowercase(), *index),
+            Written::Text(text) => plain(language).contains(text.as_str()),
         })
     }
+}
+
+/// Whether one of `LANGUAGES` is in what a server wrote, in lowercase.
+fn speaks(language: &str, index: usize) -> bool {
+    LANGUAGES[index].iter().any(|name| {
+        let name = name.to_lowercase();
+        // Codes have to be a word: there is an "es" in "Indonesian".
+        if name.len() <= 3 {
+            language.split(|c: char| !c.is_alphanumeric()).any(|word| word == name)
+        } else {
+            language.contains(&name)
+        }
+    })
+}
+
+/// To find "Inglés" when it is written as "ingles".
+fn plain(text: &str) -> String {
+    let letters = text.trim().chars().flat_map(char::to_lowercase);
+    letters
+        .map(|letter| match letter {
+            'á' | 'à' | 'â' | 'ã' => 'a',
+            'é' | 'ê' => 'e',
+            'í' => 'i',
+            'ó' | 'ô' | 'õ' => 'o',
+            'ú' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            letter => letter,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -100,6 +159,28 @@ mod tests {
         for language in ["Indonesian", "Vietnamese", "English", "", "-"] {
             assert!(!filter.allows_language(language), "{language}");
         }
+    }
+
+    #[test]
+    fn finds_written_languages() {
+        let names = crate::texts::Language::Spanish.language_names();
+        let allows = |text: &str, language: &str| {
+            let mut filter = Filter::default();
+            filter.write_languages(text, &names);
+            filter.allows_written(language)
+        };
+        // By its name in the launcher, its code, or a part of what the server says.
+        for text in ["ingles", "Inglés", "EN", "english", "engl", "ruso, inglés"] {
+            assert!(allows(text, "English"), "{text}");
+        }
+        assert!(allows("esp", "ESP v6.3.27") && allows("espan", "Español"));
+        assert!(!allows("es", "Indonesian") && !allows("ruso", "English"));
+
+        let mut filter = Filter::default();
+        filter.write_languages(" , ", &names);
+        assert!(!filter.is_active());
+        filter.write_languages("ruso", &names);
+        assert!(filter.is_active());
     }
 
     #[test]

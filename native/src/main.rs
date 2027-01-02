@@ -381,6 +381,7 @@ impl Ui {
             }
         }
         self.servers.notify.reset();
+        self.refresh_totals();
         self.refresh_selection();
         self.send_visible();
     }
@@ -477,6 +478,7 @@ impl Ui {
             |value: Option<u32>| value.map_or("-".into(), |value| slint::format!("{value} ms"));
         let shape = state.history.shape(state.chart_size.0, state.chart_size.1);
         let half = state.history.half_scale();
+        let client = state.history.client_shape(state.chart_size.0, state.chart_size.1);
         window.set_players_hidden(
             server.players > 0 && state.history.answered() >= ANSWERS_BEFORE_HIDDEN,
         );
@@ -492,6 +494,9 @@ impl Ui {
             last_y: shape.last.unwrap_or_default().1,
             top: slint::format!("{}", half * 2),
             middle: slint::format!("{half}"),
+            straight: client.line.into(),
+            dots: client.dots.into(),
+            step: client.step as i32,
         });
     }
 
@@ -643,10 +648,21 @@ impl Ui {
         let omp = servers().filter(|server| server.omp).count();
         let players = servers().map(|server| server.players as usize).sum();
         let language = Language::from_code(&state.store.data.language);
+        // Their tabs do not have servers, so they have the ones of the whole list.
+        let rows = match state.tab {
+            TAB_PROFILES | TAB_MODS => &state.listed,
+            _ => &state.rows,
+        };
+        let shown = || rows.iter().map(|&index| &state.servers[index]);
+        let shown_players = shown().map(|server| server.players as usize).sum();
+        let shown_slots = shown().map(|server| server.max_players as usize).sum();
         window.set_totals(Totals {
             samp: slint::format!("{}", language.number(state.listed.len() - omp)),
             omp: slint::format!("{}", language.number(omp)),
             players: slint::format!("{}", language.number(players)),
+            shown: slint::format!("{}", language.number(rows.len())),
+            shown_players: slint::format!("{}", language.number(shown_players)),
+            shown_slots: slint::format!("{}", language.number(shown_slots)),
         });
     }
 
@@ -697,6 +713,7 @@ impl Ui {
         window.set_only_samp(filter.only_samp);
         window.set_only_with_players(filter.only_with_players);
         window.set_only_unlocked(filter.only_unlocked);
+        window.set_only_with_room(filter.only_with_room);
         window.set_filtering(filter.is_active());
         let names = Language::from_code(&state.store.data.language).language_names();
         let choices = names.into_iter().zip(filter.languages);
@@ -1416,7 +1433,18 @@ fn connect_dialogs(window: &MainWindow, ui: &Rc<Ui>) {
         });
     });
     let handler = ui.clone();
+    window.on_filter_language_written(move |text| {
+        let names = {
+            let state = handler.state.borrow();
+            Language::from_code(&state.store.data.language).language_names()
+        };
+        handler.change_filter(|filter| filter.write_languages(&text, &names));
+    });
+    let handler = ui.clone();
     window.on_filter_cleared(move || {
+        if let Some(window) = handler.window.upgrade() {
+            window.set_language_query(SharedString::new());
+        }
         let was_active = handler.state.borrow().filter.is_active();
         handler.change_filter(|filter| *filter = Filter::default());
         if was_active {

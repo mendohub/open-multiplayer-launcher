@@ -80,7 +80,7 @@ fn do_something(&self) {
 4. The interface tells which rows are visible (`visible-changed`) → `Ui::send_visible` → `Command::Visible`. **Only the visible servers and the selected one are asked.**
 5. The replies arrive in batches to `Ui::apply`.
 6. A minimized window sends `Command::Pause(true)`: no queries at all.
-7. The totals at the bottom are of the whole list, whatever the filters show (`Ui::refresh_totals`). Since only the servers on screen are asked, `Ui::refresh_counts` downloads the lists again every 10 minutes, and only takes the players of the rest. Not while the window is minimized.
+7. The totals at the bottom are of the whole list, whatever the filters show (`Ui::refresh_totals`). The themes of the client of SA-MP show the ones of the filtered list instead, as that program did. Since only the servers on screen are asked, `Ui::refresh_counts` downloads the lists again every 10 minutes, and only takes the players of the rest. Not while the window is minimized.
 
 ## Flow: joining a server
 

@@ -65,6 +65,8 @@ The user chooses a theme, so a color written by hand looks wrong in some of them
 
 With `Theme.client`, `main.slint` uses the parts of `classic.slint` instead of its own title buttons, tabs, search, list and selected server. Something new there has to be in both.
 
+Its two themes follow the legacy ones of the launcher of open.mp, in colors and in sizes: text of 11 px, rows of 19 px, boxes with their name over the outline. `Theme.panel`, `Theme.stripe` and the `Theme.tool-...` colors are only for them. The dark one has to stay right after the light one in `Theme.all`: "View" > "Dark mode" goes from one to the other. The sizes that the user gives to the lists with a `Splitter` are not saved.
+
 The themes are in `Theme.all`. Each one only has what makes it different (`ThemeColors`); the rest depends on whether it is light and on its `look`. `Theme.current` is the chosen one, and everything follows it at once: `apply_theme` in `main.rs` sets it. Look at a new color in a dark theme and in a light one.
 
 `Look` is how a theme draws everything besides its colors:

@@ -333,6 +333,7 @@ export component FilterWindow inherits Rectangle {
     in property <bool> only-samp;
     in property <bool> only-with-players;
     in property <bool> only-unlocked;
+    in property <bool> only-with-room;
     in property <[Choice]> languages;
     callback close;
     callback toggled(int);
@@ -359,7 +360,7 @@ export component FilterWindow inherits Rectangle {
         Rectangle {
             x: 13px;
             // Next to what opens it.
-            y: Theme.client ? root.height - self.height - 176px : 145px;
+            y: Theme.client ? 58px : 145px;
             width: clamp(content.preferred-width, 260px, 480px);
             height: content.preferred-height;
             border-radius: Theme.box-radius;
@@ -399,6 +400,11 @@ export component FilterWindow inherits Rectangle {
                     text: App.texts.only-unlocked;
                     checked: root.only-unlocked;
                     clicked => { root.toggled(3); }
+                }
+                CheckBox {
+                    text: App.texts.only-with-room;
+                    checked: root.only-with-room;
+                    clicked => { root.toggled(4); }
                 }
 
                 Rectangle { height: 6px; }

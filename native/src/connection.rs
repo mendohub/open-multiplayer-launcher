@@ -29,6 +29,18 @@ pub struct Shape {
     pub last: Option<(f32, f32)>,
 }
 
+/// How many pings the chart of the client of SA-MP has.
+const CLIENT_SAMPLES: usize = 25;
+
+/// The chart as the client of SA-MP draws it, in pixels.
+#[derive(Default)]
+pub struct ClientShape {
+    pub line: String,
+    pub dots: String,
+    /// Milliseconds between two of its five lines.
+    pub step: u32,
+}
+
 impl History {
     pub fn push(&mut self, ping: Option<u32>) {
         if self.0.len() == SAMPLES {
@@ -110,6 +122,37 @@ impl History {
     }
 }
 
+impl History {
+    /// It starts at the left, and moves once it is full.
+    pub fn client_shape(&self, width: f32, height: f32) -> ClientShape {
+        let pings = self.0.iter().skip(self.0.len().saturating_sub(CLIENT_SAMPLES));
+        let highest = pings.clone().flatten().max().copied().unwrap_or(0);
+        let mut shape = ClientShape { step: client_step(highest), ..ClientShape::default() };
+        let between = width / (CLIENT_SAMPLES - 1) as f32;
+        for (i, ping) in pings.enumerate() {
+            let Some(ping) = ping else { continue };
+            let x = i as f32 * between;
+            let y = height * (1.0 - *ping as f32 / (shape.step * 4) as f32);
+            let command = if shape.line.is_empty() { "M" } else { " L" };
+            let (left, right) = (x - 2.5, x + 2.5);
+            // Writing to a text never fails.
+            let _ = write!(shape.line, "{command} {x:.1} {y:.1}");
+            let _ = write!(
+                shape.dots,
+                "M {left:.1} {y:.1} A 2.5 2.5 0 1 0 {right:.1} {y:.1} A 2.5 2.5 0 1 0 {left:.1} {y:.1} Z "
+            );
+        }
+        shape
+    }
+}
+
+/// A round number that leaves the highest ping under the fourth line.
+fn client_step(highest: u32) -> u32 {
+    let least = highest.max(50).div_ceil(4);
+    let round = [15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500];
+    round.into_iter().find(|step| *step >= least).unwrap_or(least.next_multiple_of(500))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +185,20 @@ mod tests {
         let shape = history(&[Some(20), None, Some(20)]).shape(590.0, 60.0);
         assert_eq!(shape.line, "M 570.0 30.0 C 580.0 30.0 580.0 30.0 590.0 30.0");
         assert!(shape.area.ends_with(" L 590.0 60.0 L 570.0 60.0 Z"));
+    }
+
+    #[test]
+    fn draws_the_chart_of_the_client() {
+        let shape = history(&[Some(190), None, Some(100)]).client_shape(240.0, 60.0);
+        assert_eq!((shape.step, shape.line.as_str()), (50, "M 0.0 3.0 L 20.0 30.0"));
+        assert_eq!(shape.dots.matches('Z').count(), 2);
+        // Only the last ones fit.
+        let shape = history(&[Some(40); SAMPLES]).client_shape(240.0, 60.0);
+        assert_eq!(shape.dots.matches('Z').count(), CLIENT_SAMPLES);
+        assert!(shape.line.ends_with("L 240.0 20.0"));
+        for (ping, step) in [(0, 15), (60, 15), (61, 20), (200, 50), (2001, 1000)] {
+            assert_eq!(client_step(ping), step, "{ping}");
+        }
     }
 
     #[test]

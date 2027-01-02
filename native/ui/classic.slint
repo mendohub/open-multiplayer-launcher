@@ -1,32 +1,111 @@
-// The window of the theme that looks like the client of SA-MP: its parts are
-// in the places where that program had them. What they do is in `main.slint`.
+// The window of the themes that look like the client of SA-MP, with the sizes
+// that open.mp gave to them in its launcher. What its parts do is in
+// `main.slint`.
 
 import { ListView } from "std-widgets.slint";
-import { App, CheckBox, Column, Connection, Entry, Field, Icon, Label, NicknameField, Selected, ServerRow, Theme, ThinScrollBar, TipArea } from "common.slint";
+import { App, Column, Connection, Entry, Field, Icon, Label, NicknameField, Selected, ServerRow, Theme, ThinScrollBar, TipArea } from "common.slint";
 
-// Columns of the servers, all of them but the name, which has the rest.
+// Columns of the servers. The last three share what the others leave.
 export global Columns {
-    out property <length> lock: 27px;
+    out property <length> lock: 26px;
+    private property <length> players: 68px;
+    private property <length> ping: 54px;
 
     pure public function width(column: Column, list: length) -> length {
-        return column == Column.players ? 76px
-            : column == Column.ping ? 52px
-            : column == Column.mode ? clamp(list * 0.21, 120px, 340px)
-            : column == Column.language ? clamp(list * 0.14, 84px, 200px)
-            : list - 4px - self.lock - 76px - 52px - clamp(list * 0.21, 120px, 340px) - clamp(list * 0.14, 84px, 200px);
+        return column == Column.players ? self.players
+            : column == Column.ping ? self.ping
+            : column == Column.mode ? max(95px, round(self.free(list) * 0.243 / 1px) * 1px)
+            : column == Column.language ? max(75px, round(self.free(list) * 0.179 / 1px) * 1px)
+            : self.free(list) - self.width-of-mode(list) - self.width-of-language(list);
     }
 
     // Where it starts.
     pure public function left(column: Column, list: length) -> length {
         return column == Column.name ? self.lock
-            : column == Column.players ? self.left-of-players(list)
-            : column == Column.ping ? self.left-of-players(list) + 76px
-            : column == Column.mode ? self.left-of-players(list) + 76px + 52px
-            : list - 4px - self.width(Column.language, list);
+            : column == Column.language ? list - self.width-of-language(list)
+            : column == Column.mode ? list - self.width-of-language(list) - self.width-of-mode(list)
+            : column == Column.ping ? list - self.width-of-language(list) - self.width-of-mode(list) - self.ping
+            : list - self.width-of-language(list) - self.width-of-mode(list) - self.ping - self.players;
     }
 
-    pure function left-of-players(list: length) -> length {
-        return self.lock + self.width(Column.name, list);
+    pure function free(list: length) -> length {
+        return list - self.lock - self.players - self.ping;
+    }
+
+    pure function width-of-mode(list: length) -> length {
+        return max(95px, round(self.free(list) * 0.243 / 1px) * 1px);
+    }
+
+    pure function width-of-language(list: length) -> length {
+        return max(75px, round(self.free(list) * 0.179 / 1px) * 1px);
+    }
+}
+
+// Something that opens when it is pressed.
+component Link inherits Rectangle {
+    in property <string> text;
+    in property <bool> copies;
+    callback clicked;
+
+    private property <length> icon: root.copies ? 16px : 0px;
+
+    min-width: 0;
+    preferred-width: label.preferred-width + root.icon;
+    height: 14px;
+
+    label := Label {
+        x: 0;
+        width: min(self.preferred-width, root.width - root.icon);
+        height: 100%;
+        text: root.text;
+    }
+
+    if root.copies: Icon {
+        x: label.width + 4px;
+        source: @image-url("icons/copy.svg");
+        size: 11px;
+        color: Theme.text;
+    }
+
+    Rectangle {
+        x: 0;
+        y: 13px;
+        width: label.width + root.icon;
+        height: 1px;
+        background: Theme.text;
+    }
+
+    TouchArea {
+        width: label.width + root.icon;
+        x: 0;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Between two parts of the window, to change their sizes.
+export component Splitter inherits Rectangle {
+    // Two columns, or one over the other.
+    in property <bool> columns;
+    // In the window.
+    callback moved(length);
+    callback reset;
+
+    background: Theme.background;
+
+    Rectangle {
+        width: root.columns ? 2px : parent.width * 0.4;
+        height: root.columns ? parent.height * 0.4 : 2px;
+        border-radius: 1px;
+        background: touch.has-hover || touch.pressed ? Theme.thumb-hover : Theme.outline;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.columns ? col-resize : row-resize;
+        moved => {
+            root.moved(root.columns ? root.absolute-position.x + self.mouse-x : root.absolute-position.y + self.mouse-y);
+        }
+        double-clicked => { root.reset(); }
     }
 }
 
@@ -37,18 +116,18 @@ export component ClassicHeader inherits Rectangle {
     in property <int> direction;
     callback sort(Column);
 
-    height: 22px;
-    background: Theme.button;
+    height: 20px;
+    background: Theme.input;
 
     Icon {
-        x: 9px;
+        x: 7px;
         source: @image-url("icons/locked.svg");
         size: 12px;
         color: Theme.tool-yellow;
     }
 
     for column in [
-        { id: Column.name, name: App.texts.name },
+        { id: Column.name, name: App.texts.host-name },
         { id: Column.players, name: App.texts.players },
         { id: Column.ping, name: App.texts.ping },
         { id: Column.mode, name: App.texts.mode },
@@ -58,7 +137,7 @@ export component ClassicHeader inherits Rectangle {
 
         x: Columns.left(column.id, root.width);
         width: Columns.width(column.id, root.width);
-        background: touch.has-hover ? Theme.button-hover : transparent;
+        background: touch.has-hover ? Theme.row : transparent;
 
         Rectangle {
             x: 0;
@@ -68,19 +147,17 @@ export component ClassicHeader inherits Rectangle {
 
         Label {
             x: 6px;
-            width: parent.width - 12px - (parent.sorting ? 12px : 0px);
-            height: 100%;
+            width: parent.width - 10px - (parent.sorting ? 11px : 0px);
+            height: 19px;
+            y: 0;
             text: column.name;
-            color: parent.sorting ? Theme.accent : Theme.text;
-            font-size: 12.5px;
-            font-weight: 600;
         }
 
         if sorting: Icon {
-            x: parent.width - self.width - 5px;
+            x: parent.width - self.width - 4px;
             source: root.direction == 1 ? @image-url("icons/down.svg") : @image-url("icons/up.svg");
             size: 10px;
-            color: Theme.accent;
+            color: Theme.text;
         }
 
         touch := TouchArea { clicked => { root.sort(column.id); } }
@@ -109,7 +186,7 @@ export component ClassicRow inherits Rectangle {
     private property <color> ink: root.selected ? Theme.on-selected : Theme.text;
 
     Icon {
-        x: 9px;
+        x: 7px;
         source: server.locked ? @image-url("icons/locked.svg") : @image-url("icons/unlocked.svg");
         size: 12px;
         color: root.selected ? root.ink : server.locked ? Theme.tool-red : Theme.tool-green;
@@ -123,8 +200,8 @@ export component ClassicRow inherits Rectangle {
     }
 
     Label {
-        x: Columns.lock + 24px;
-        width: Columns.width(Column.name, root.width) - 28px;
+        x: Columns.lock + 23px;
+        width: Columns.width(Column.name, root.width) - 27px;
         height: 100%;
         text: server.hostname;
         color: root.ink;
@@ -164,7 +241,7 @@ export component ClassicGrid inherits Rectangle {
     for column in [Column.name, Column.players, Column.ping, Column.mode, Column.language]: Rectangle {
         x: Columns.left(column, root.width);
         width: 1px;
-        background: Theme.border.with-alpha(0.6);
+        background: Theme.border;
     }
 }
 
@@ -174,82 +251,71 @@ export component ClassicEntries inherits Rectangle {
     in property <string> right;
     in property <[Entry]> entries;
     in property <string> hint;
-    // Where the second column starts.
-    in property <float> split: 0.6;
+    // Of the second column.
+    in property <float> share: 0.36;
+    // A website, under them.
+    in property <string> link;
+    callback link-clicked;
 
-    private property <length> middle: round(root.width * root.split / 1px) * 1px;
+    private property <length> middle: round((root.width * (1 - root.share) - 11px) / 1px) * 1px;
 
-    border-width: 1px;
-    border-color: Theme.border;
     background: Theme.input;
 
-    Rectangle {
-        x: 1px;
+    Label {
+        x: 5px;
         y: 1px;
-        width: parent.width - 2px;
-        height: 22px;
-        background: Theme.button;
+        width: root.middle - 8px;
+        height: 20px;
+        text: root.left;
+    }
 
-        Label {
-            x: 6px;
-            width: root.middle - 12px;
-            height: 100%;
-            text: root.left;
-            font-size: 12.5px;
-            font-weight: 600;
-        }
+    Label {
+        x: root.middle + 6px;
+        y: 1px;
+        width: parent.width - self.x - 5px;
+        height: 20px;
+        text: root.right;
+    }
 
-        Label {
-            x: root.middle + 5px;
-            width: parent.width - self.x - 6px;
-            height: 100%;
-            text: root.right;
-            font-size: 12.5px;
-            font-weight: 600;
-        }
-
-        Rectangle {
-            y: parent.height - 1px;
-            height: 1px;
-            background: Theme.border;
-        }
+    Rectangle {
+        y: 21px;
+        height: 1px;
+        background: Theme.border;
     }
 
     list := ListView {
-        x: 1px;
-        y: 23px;
-        width: parent.width - 2px;
-        height: parent.height - 24px;
+        x: 0;
+        y: 22px;
+        width: parent.width;
+        height: parent.height - 22px - (root.link == "" ? 0px : 25px);
         vertical-scrollbar-policy: always-off;
         horizontal-scrollbar-policy: always-off;
 
         for entry[i] in root.entries: Rectangle {
-            height: 19px;
-            background: mod(i, 2) == 1 ? Theme.text.with-alpha(0.05) : transparent;
+            height: 21px;
+            background: mod(i, 2) == 1 ? Theme.stripe : transparent;
 
             Label {
-                x: 6px;
-                width: root.middle - 12px;
+                x: 5px;
+                width: root.middle - 8px;
                 height: 100%;
                 text: entry.name;
-                font-size: 12.5px;
             }
 
             Label {
-                x: root.middle + 5px;
-                width: parent.width - self.x - 10px;
+                x: root.middle + 6px;
+                width: parent.width - self.x - 9px;
                 height: 100%;
                 text: entry.value;
-                font-size: 12.5px;
             }
         }
     }
 
     Rectangle {
         x: root.middle;
-        y: 1px;
+        y: 0;
         width: 1px;
-        height: parent.height - 2px;
+        height: 22px + min(list.height, root.entries.length * 21px);
         background: Theme.border;
     }
 
@@ -261,29 +327,33 @@ export component ClassicEntries inherits Rectangle {
         offset <=> list.content-y;
     }
 
-    if root.hint != "": Rectangle {
-        x: 1px;
-        y: list.y;
-        width: parent.width - 2px;
-        height: list.height;
-        background: Theme.input;
+    if root.link != "": Link {
+        y: parent.height - 19px;
+        width: min(self.preferred-width, parent.width - 10px);
+        text: root.link;
+        clicked => { root.link-clicked(); }
+    }
 
-        Label {
-            x: 16px;
-            width: parent.width - 32px;
-            text: root.hint;
-            color: Theme.placeholder;
-            font-size: 12.5px;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
+    if root.hint != "": Label {
+        x: 16px;
+        y: list.y;
+        width: parent.width - 32px;
+        height: list.height;
+        text: root.hint;
+        color: Theme.placeholder;
+        horizontal-alignment: center;
+        wrap: word-wrap;
     }
 }
 
 export struct MenuEntry {
     name: string,
-    // Tells `chosen` which one it is. 0: a line.
+    // Tells `chosen` which one it is.
     id: int,
+    icon: image,
+    checked: bool,
+    // Of a new part of the menu.
+    first: bool,
     // It needs a selected server, and there is not any.
     off: bool,
 }
@@ -292,14 +362,22 @@ export struct MenuEntry {
 export component ClassicMenu inherits Rectangle {
     in property <string> name;
     in property <[MenuEntry]> entries;
-    in property <int> lines;
+    // How many of them start a part.
+    in property <int> parts;
     callback chosen(int);
 
-    width: label.preferred-width + 18px;
-    background: touch.has-hover ? Theme.button-hover : transparent;
+    width: label.preferred-width + 14px;
+
+    Rectangle {
+        height: 20px;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.border : transparent;
+        background: touch.has-hover ? Theme.row : transparent;
+    }
 
     label := Label {
-        x: 9px;
+        x: 7px;
         height: 100%;
         text: root.name;
     }
@@ -308,40 +386,63 @@ export component ClassicMenu inherits Rectangle {
 
     popup := PopupWindow {
         x: 0;
-        y: root.height;
-        width: 230px;
-        height: (root.entries.length - root.lines) * 23px + root.lines * 7px + 6px;
+        y: root.height - 1px;
+        width: 236px;
+        height: root.entries.length * 25px + root.parts * 4px + 8px;
 
         Rectangle {
+            border-radius: 3px;
             border-width: 1px;
-            border-color: Theme.border;
-            background: Theme.background;
+            border-color: Theme.outline;
+            background: Theme.panel;
+            clip: true;
+
+            Rectangle {
+                y: 0;
+                height: 2px;
+                background: Theme.green;
+            }
 
             VerticalLayout {
                 padding: 3px;
+                padding-top: 5px;
 
                 for entry in root.entries: Rectangle {
-                    height: entry.id == 0 ? 7px : 23px;
-                    background: entry-touch.has-hover && entry.id != 0 && !entry.off ? Theme.row : transparent;
+                    height: entry.first ? 29px : 25px;
 
-                    if entry.id == 0: Rectangle {
-                        x: 4px;
-                        width: parent.width - 8px;
+                    if entry.first: Rectangle {
+                        y: 1px;
                         height: 1px;
                         background: Theme.border;
                     }
 
-                    if entry.id != 0: Label {
-                        x: 12px;
-                        width: parent.width - 20px;
-                        height: 100%;
-                        text: entry.name;
-                        opacity: entry.off ? 0.4 : 1;
-                    }
+                    Rectangle {
+                        y: parent.height - 25px;
+                        height: 25px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: entry-touch.has-hover && !entry.off ? Theme.border : transparent;
+                        background: entry-touch.has-hover && !entry.off ? Theme.row : transparent;
+                        opacity: entry.off ? 0.46 : 1;
 
-                    entry-touch := TouchArea {
-                        enabled: entry.id != 0 && !entry.off;
-                        clicked => { root.chosen(entry.id); }
+                        if entry.checked || entry.icon.width > 0: Icon {
+                            x: 7px;
+                            source: entry.checked ? @image-url("icons/check.svg") : entry.icon;
+                            size: 14px;
+                            color: Theme.text;
+                        }
+
+                        Label {
+                            x: 29px;
+                            width: parent.width - 34px;
+                            height: 100%;
+                            text: entry.name;
+                        }
+
+                        entry-touch := TouchArea {
+                            enabled: !entry.off;
+                            clicked => { root.chosen(entry.id); }
+                        }
                     }
                 }
             }
@@ -356,16 +457,17 @@ component ToolButton inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked;
 
-    width: 27px;
+    width: 24px;
+    border-radius: 2px;
     border-width: 1px;
     border-color: touch.has-hover && root.enabled ? Theme.outline : transparent;
-    background: !root.enabled || !touch.has-hover ? transparent : touch.pressed ? Theme.input : Theme.button-hover;
+    background: !root.enabled || !touch.has-hover ? transparent : touch.pressed ? Theme.input : Theme.row;
 
     Icon {
         source: root.icon;
         size: 16px;
         color: root.tone;
-        opacity: root.enabled ? 1 : 0.3;
+        opacity: root.enabled ? 1 : 0.35;
     }
 
     touch := TipArea {
@@ -376,39 +478,67 @@ component ToolButton inherits Rectangle {
 }
 
 component ToolLine inherits Rectangle {
-    width: 11px;
+    width: 7px;
     Rectangle {
         width: 1px;
-        height: 18px;
-        background: Theme.border;
+        background: Theme.outline;
     }
+}
+
+component WideButton inherits Rectangle {
+    in property <string> text;
+    in property <image> picture;
+    callback clicked;
+
+    width: label.preferred-width + 12px + (root.picture.width > 0 ? 20px : 0px);
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.outline : transparent;
+    background: touch.has-hover ? Theme.row : transparent;
+
+    if root.picture.width > 0: Image {
+        x: 6px;
+        width: 14px;
+        height: 14px;
+        source: root.picture;
+    }
+
+    label := Label {
+        x: parent.width - self.preferred-width - 6px;
+        height: 100%;
+        text: root.text;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 export component ClassicTools inherits Rectangle {
     in property <bool> has-selection;
     in property <bool> favorite;
-    in property <bool> side-lists;
-    // There are servers that can be forgotten.
-    in property <bool> can-clear;
+    in property <bool> filtering;
     in-out property <string> nickname;
     callback connect;
     callback add-server;
     callback toggle-favorite;
     callback refresh;
-    callback clear-recent;
     callback copy-info;
     callback create-shortcut;
-    callback toggle-side-lists;
     callback open-gallery;
     callback open-settings;
     callback open-diagnosis;
     callback open-about;
+    callback open-website;
+    callback clear-filters;
     callback nickname-edited(string);
 
-    height: 34px;
+    height: 32px;
 
     HorizontalLayout {
-        padding: 4px;
+        padding-left: 4px;
+        padding-right: 5px;
+        padding-top: 4px;
+        padding-bottom: 5px;
+        spacing: 1px;
 
         ToolButton {
             icon: @image-url("icons/play.svg");
@@ -422,7 +552,7 @@ export component ClassicTools inherits Rectangle {
 
         ToolButton {
             icon: @image-url("icons/add.svg");
-            tone: Theme.accent;
+            tone: Theme.tool-orange;
             tip: App.texts.add-server;
             clicked => { root.add-server(); }
         }
@@ -434,15 +564,6 @@ export component ClassicTools inherits Rectangle {
             enabled: root.has-selection;
             clicked => { root.toggle-favorite(); }
         }
-
-        ToolButton {
-            icon: @image-url("icons/clean.svg");
-            tip: App.texts.clear-recent;
-            enabled: root.can-clear;
-            clicked => { root.clear-recent(); }
-        }
-
-        ToolLine { }
 
         ToolButton {
             icon: @image-url("icons/update.svg");
@@ -465,12 +586,6 @@ export component ClassicTools inherits Rectangle {
             tip: App.texts.create-shortcut;
             enabled: root.has-selection;
             clicked => { root.create-shortcut(); }
-        }
-
-        ToolButton {
-            icon: root.side-lists ? @image-url("icons/close_side_lists.svg") : @image-url("icons/open_side_lists.svg");
-            tip: root.side-lists ? App.texts.hide-side-lists : App.texts.show-side-lists;
-            clicked => { root.toggle-side-lists(); }
         }
 
         ToolLine { }
@@ -506,41 +621,42 @@ export component ClassicTools inherits Rectangle {
 
         ToolLine { }
 
+        Rectangle { width: 2px; }
+
         Label {
-            text: App.texts.nickname;
+            text: App.texts.name;
+            color: Theme.placeholder;
         }
 
-        Rectangle { width: 8px; }
+        Rectangle { width: 6px; }
 
-        VerticalLayout {
-            alignment: center;
-            NicknameField {
-                width: 170px;
-                height: 23px;
-                text <=> root.nickname;
-                edited(text) => { root.nickname-edited(text); }
-            }
+        NicknameField {
+            width: 158px;
+            inset: 6px;
+            text <=> root.nickname;
+            edited(text) => { root.nickname-edited(text); }
+        }
+
+        Rectangle { width: 4px; }
+
+        if root.filtering: WideButton {
+            text: App.texts.clear-filters;
+            clicked => { root.clear-filters(); }
         }
 
         Rectangle { horizontal-stretch: 1; }
 
-        Image {
-            width: 19px;
-            source: App.logo;
-            image-fit: preserve;
-        }
-
-        Label {
-            text: "  open.mp  ";
-            font-size: 12.5px;
-            font-weight: 600;
+        WideButton {
+            picture: App.omp-small;
+            text: "open.mp";
+            clicked => { root.open-website(); }
         }
     }
 
     Rectangle {
         y: parent.height - 1px;
         height: 1px;
-        background: Theme.border;
+        background: Theme.outline;
     }
 }
 
@@ -548,96 +664,103 @@ export component ClassicTools inherits Rectangle {
 component Group inherits Rectangle {
     in property <string> name;
 
-    Rectangle {
-        y: 7px;
-        height: parent.height - 7px;
-        border-width: 1px;
-        border-color: Theme.border;
-    }
+    border-width: 1px;
+    border-color: Theme.border;
 
     Rectangle {
-        x: 8px;
-        y: 0;
-        width: title.preferred-width + 6px;
-        height: 15px;
+        x: 5px;
+        y: -7px;
+        width: min(title.preferred-width + 8px, parent.width - 10px);
+        height: 14px;
         background: Theme.background;
 
         title := Label {
+            x: 4px;
+            width: parent.width - 8px;
+            height: 100%;
             text: root.name;
-            font-size: 12.5px;
-            font-weight: 600;
         }
     }
 
     @children
 }
 
-component PanelButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> enabled: true;
-    callback clicked;
+component PlainField inherits Rectangle {
+    in property <string> name;
+    in-out property <string> text <=> field.text;
+    callback edited(string);
 
-    height: 21px;
-    border-width: 1px;
-    border-color: touch.has-hover && root.enabled ? Theme.outline : Theme.border;
-    background: touch.has-hover && root.enabled ? Theme.button-hover : Theme.button;
+    width: 120px;
+    height: 31px;
 
     Label {
-        x: 6px;
-        width: parent.width - 12px;
-        text: root.text;
-        font-size: 12.5px;
-        horizontal-alignment: center;
-        opacity: root.enabled ? 1 : 0.4;
+        x: 0;
+        y: 0;
+        height: 13px;
+        text: root.name;
     }
 
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.clicked(); }
+    field := Field {
+        y: 15px;
+        height: 16px;
+        border-radius: 0px;
+        inset: 3px;
+        edited(text) => { root.edited(text); }
     }
 }
 
-component InfoLine inherits HorizontalLayout {
-    in property <string> name;
-    in property <string> value;
-    in property <bool> is-link;
+component Check inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
     callback clicked;
 
-    height: 16px;
-    spacing: 8px;
+    height: max(13px, label.preferred-height);
 
-    Label {
-        width: 78px;
-        text: root.name;
-        color: Theme.placeholder;
-        font-size: 12.5px;
-        font-weight: 600;
-    }
+    Rectangle {
+        x: 0;
+        width: 13px;
+        height: 13px;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.thumb-hover : Theme.outline;
+        background: root.checked ? Theme.green : Theme.input;
 
-    Label {
-        horizontal-stretch: 1;
-        min-width: 0;
-        preferred-width: 0;
-        text: root.value;
-        color: root.is-link && touch.has-hover ? Theme.accent : Theme.text;
-        font-size: 12.5px;
-
-        touch := TouchArea {
-            enabled: root.is-link;
-            mouse-cursor: self.enabled ? pointer : default;
-            clicked => { root.clicked(); }
+        if root.checked: Icon {
+            source: @image-url("icons/check.svg");
+            size: 11px;
+            color: #FFFFFF;
         }
     }
+
+    label := Label {
+        x: 17px;
+        width: parent.width - 17px;
+        text: root.text;
+        wrap: word-wrap;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component InfoName inherits Label {
+    x: 7px;
+    height: 15px;
+    color: Theme.placeholder;
+    font-weight: 600;
+}
+
+component InfoValue inherits Label {
+    height: 15px;
 }
 
 // Under the lists: the filter, the selected server and its ping.
 export component ClassicPanel inherits Rectangle {
+    // By name or mode, like the search of the other themes.
     in-out property <string> query;
-    in property <bool> only-omp;
-    in property <bool> only-samp;
+    in-out property <string> language-query;
     in property <bool> only-with-players;
     in property <bool> only-unlocked;
-    in property <bool> filtering;
+    in property <bool> only-with-room;
     in property <bool> has-selection;
     in property <Selected> selected;
     in property <Connection> connection;
@@ -645,211 +768,258 @@ export component ClassicPanel inherits Rectangle {
     out property <length> plot-height: plot.height;
     callback search(string);
     callback filter-toggled(int);
-    callback choose-languages;
-    callback clear-filters;
+    callback language-written(string);
     callback copy-address;
-    callback open-website;
 
-    height: 124px;
+    height: 99px;
 
-    HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        padding-top: 3px;
-        padding-bottom: 5px;
-        spacing: 8px;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.outline;
+    }
 
-        Group {
-            width: 362px;
-            name: App.texts.filters;
+    Group {
+        x: 2px;
+        y: 7px;
+        width: 238px;
+        height: 89px;
+        name: App.texts.filter;
 
-            VerticalLayout {
-                x: 9px;
-                y: 18px;
-                width: 150px;
-                height: 92px;
+        PlainField {
+            x: 6px;
+            y: 10px;
+            name: App.texts.mode;
+            text <=> root.query;
+            edited(text) => { root.search(text); }
+        }
 
-                Label {
-                    height: 15px;
-                    text: App.texts.name + " / " + App.texts.mode + " / IP";
-                    font-size: 12.5px;
-                    font-weight: 600;
-                }
+        PlainField {
+            x: 6px;
+            y: 47px;
+            name: App.texts.server-language;
+            text <=> root.language-query;
+            edited(text) => { root.language-written(text); }
+        }
 
-                Field {
-                    height: 21px;
-                    text <=> root.query;
-                    edited(text) => { root.search(text); }
-                }
+        VerticalLayout {
+            x: 133px;
+            y: 8px;
+            width: parent.width - self.x - 4px;
+            height: parent.height - 18px;
+            spacing: 5px;
+            alignment: end;
 
-                Rectangle { height: 6px; }
-
-                PanelButton {
-                    text: App.texts.languages + "...";
-                    clicked => { root.choose-languages(); }
-                }
-
-                Rectangle { height: 4px; }
-
-                PanelButton {
-                    text: App.texts.clear-filters;
-                    enabled: root.filtering;
-                    clicked => { root.clear-filters(); }
-                }
+            for option in [
+                { text: App.texts.with-room, id: 4, checked: root.only-with-room },
+                { text: App.texts.not-empty, id: 2, checked: root.only-with-players },
+                { text: App.texts.no-password, id: 3, checked: root.only-unlocked },
+            ]: Check {
+                text: option.text;
+                checked: option.checked;
+                clicked => { root.filter-toggled(option.id); }
             }
+        }
+    }
 
-            VerticalLayout {
-                x: 170px;
-                y: 18px;
-                width: parent.width - self.x - 6px;
-                height: 92px;
-                alignment: space-around;
+    info := Group {
+        private property <length> value-x: 14px + max(
+            address.preferred-width, players.preferred-width, ping.preferred-width, mode.preferred-width, language.preferred-width);
+        private property <length> value-width: self.width - self.value-x - 6px;
 
-                for option in [
-                    { text: App.texts.only-with-players, id: 2, checked: root.only-with-players },
-                    { text: App.texts.only-unlocked, id: 3, checked: root.only-unlocked },
-                    { text: App.texts.only-omp, id: 0, checked: root.only-omp },
-                    { text: App.texts.only-samp, id: 1, checked: root.only-samp },
-                ]: CheckBox {
-                    height: 20px;
-                    text: option.text;
-                    checked: option.checked;
-                    clicked => { root.filter-toggled(option.id); }
-                }
+        x: 246px;
+        y: 7px;
+        width: chart.x - 6px - self.x;
+        height: 89px;
+        name: App.texts.server-info + (root.has-selection ? ": " + root.selected.hostname : "");
+
+        address := InfoName {
+            y: 9px;
+            text: App.texts.address;
+        }
+
+        players := InfoName {
+            y: 24px;
+            text: App.texts.players;
+        }
+
+        ping := InfoName {
+            y: 39px;
+            text: App.texts.ping;
+        }
+
+        mode := InfoName {
+            y: 54px;
+            text: App.texts.mode;
+        }
+
+        language := InfoName {
+            y: 69px;
+            text: App.texts.server-language;
+        }
+
+        if root.has-selection: Link {
+            x: info.value-x;
+            y: 9px;
+            width: info.value-width;
+            text: root.selected.address;
+            copies: true;
+            clicked => { root.copy-address(); }
+        }
+
+        if root.has-selection: InfoValue {
+            x: info.value-x;
+            y: 24px;
+            width: info.value-width;
+            text: root.selected.players;
+        }
+
+        if root.has-selection: InfoValue {
+            x: info.value-x;
+            y: 39px;
+            width: info.value-width;
+            text: root.connection.signal > 0 ? root.connection.ping + " ms" : root.connection.signal == 0 ? App.texts.no-answer : "";
+        }
+
+        if root.has-selection: InfoValue {
+            x: info.value-x;
+            y: 54px;
+            width: info.value-width;
+            text: root.selected.mode;
+        }
+
+        if root.has-selection: InfoValue {
+            x: info.value-x;
+            y: 69px;
+            width: info.value-width;
+            text: root.selected.language;
+        }
+    }
+
+    chart := Rectangle {
+        x: parent.width - self.width - 5px;
+        y: 1px;
+        width: round(root.width * 0.36 / 1px) * 1px;
+
+        Image {
+            x: 5px;
+            y: plot.y + (plot.height - self.height) / 2;
+            width: 14px;
+            height: 26px;
+            source: @image-url("icons/ping_axis.svg");
+            colorize: Theme.text;
+        }
+
+        for line in 5: Label {
+            x: 20px;
+            y: plot.y + (plot.height - 1px) * line / 4 - 6px;
+            width: 24px;
+            height: 13px;
+            text: (4 - line) * (root.has-selection && root.connection.step > 0 ? root.connection.step : 15);
+            font-size: 10px;
+            horizontal-alignment: right;
+        }
+
+        plot := Rectangle {
+            x: 47px;
+            y: 20px;
+            width: parent.width - self.x - 2px;
+            height: 61px;
+            background: #000000;
+        }
+
+        // Dotted, one point of each three.
+        for line in 5: Rectangle {
+            x: plot.x;
+            y: plot.y + (plot.height - 1px) * line / 4;
+            width: plot.width;
+            height: 1px;
+
+            for dot in ceil(plot.width / 3px): Rectangle {
+                x: dot * 3px;
+                width: 1px;
+                background: #6F6F6F;
             }
         }
 
-        Group {
-            horizontal-stretch: 1;
-            name: App.texts.server-info;
+        // The dots go over the edges.
+        if root.has-selection: Rectangle {
+            x: plot.x - 4px;
+            y: plot.y - 4px;
+            width: plot.width + 8px;
+            height: plot.height + 8px;
+            clip: true;
 
-            VerticalLayout {
-                x: 9px;
-                y: 16px;
-                width: parent.width - 18px;
-                height: 96px;
-
-                InfoLine {
-                    name: App.texts.address;
-                    value: root.has-selection ? root.selected.address : "";
-                    is-link: root.has-selection;
-                    clicked => { root.copy-address(); }
-                }
-
-                InfoLine {
-                    name: App.texts.players;
-                    value: root.has-selection ? root.selected.players : "";
-                }
-
-                InfoLine {
-                    name: App.texts.ping;
-                    value: !root.has-selection ? ""
-                        : root.connection.signal > 0 ? root.connection.ping + " ms  (" + App.texts.average + ": " + root.connection.average + ")"
-                        : root.connection.signal == 0 ? App.texts.no-answer : "";
-                }
-
-                InfoLine {
-                    name: App.texts.mode;
-                    value: root.has-selection ? root.selected.mode : "";
-                }
-
-                InfoLine {
-                    name: App.texts.server-language;
-                    value: root.has-selection ? root.selected.language : "";
-                }
-
-                InfoLine {
-                    name: App.texts.website-short;
-                    value: root.has-selection ? root.selected.website : "";
-                    is-link: root.has-selection && root.selected.website-url != "";
-                    clicked => { root.open-website(); }
-                }
-            }
-        }
-
-        Rectangle {
-            width: root.width * 0.34;
-
-            Label {
-                x: 0;
-                y: 8px;
-                text: App.texts.ping;
-                font-size: 12.5px;
-                font-weight: 600;
+            Path {
+                x: 4px;
+                y: 4px;
+                width: plot.width;
+                height: plot.height;
+                commands: root.connection.straight;
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                stroke: #FF8000;
+                stroke-width: 1.5px;
             }
 
-            for label[i] in root.has-selection ? [root.connection.top, root.connection.middle, "0"] : ["", "", "0"]: Label {
-                x: plot.x - self.width - 5px;
-                y: plot.y + (plot.height - 1px) * i / 2 - self.height / 2;
-                width: 30px;
-                height: 14px;
-                text: label;
-                font-size: 11.5px;
-                horizontal-alignment: right;
-            }
-
-            plot := Rectangle {
-                x: 58px;
-                y: 12px;
-                width: parent.width - self.x;
-                height: parent.height - 20px;
-                background: #000000;
-                clip: true;
-
-                // Three dotted lines.
-                for line in 3: Rectangle {
-                    y: round((parent.height - 1px) * line / 2 / 1px) * 1px;
-                    height: 1px;
-
-                    for dot in floor(plot.width / 4px): Rectangle {
-                        x: dot * 4px;
-                        width: 1px;
-                        background: #7F8790;
-                    }
-                }
-
-                if root.has-selection: Path {
-                    width: 100%;
-                    height: 100%;
-                    commands: root.connection.line;
-                    viewbox-width: self.width / 1px;
-                    viewbox-height: self.height / 1px;
-                    // Over black in every theme.
-                    stroke: root.connection.signal == 4 ? #5DCF49 : root.connection.signal == 3 ? #D3E36B
-                        : root.connection.signal == 2 ? #F5A04A : #EB4034;
-                    stroke-width: 1.5px;
-                }
+            Path {
+                x: 4px;
+                y: 4px;
+                width: plot.width;
+                height: plot.height;
+                commands: root.connection.dots;
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                fill: #FFFFFF;
+                stroke: #2F74C0;
+                stroke-width: 1.5px;
             }
         }
     }
 }
 
+// They hang from the line over them.
 export component ClassicTab inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     in property <bool> notice;
     callback clicked;
 
-    border-width: 1px;
-    border-color: root.selected ? Theme.outline : Theme.border;
-    background: root.selected ? Theme.input : touch.has-hover ? Theme.button-hover : Theme.button;
+    clip: true;
+
+    Rectangle {
+        y: -4px;
+        height: parent.height + 4px;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: Theme.outline;
+        background: root.selected ? Theme.panel : touch.has-hover ? Theme.button-hover : Theme.button;
+    }
+
+    // A light edge.
+    Rectangle {
+        x: 1px;
+        y: 0;
+        width: parent.width - 2px;
+        height: 1px;
+        background: #FFFFFF50;
+    }
 
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         Label {
             text: root.label;
-            font-size: 12.5px;
-            font-weight: 600;
         }
     }
 
     if root.notice: Rectangle {
         x: parent.width - 7px;
-        y: 3px;
+        y: 4px;
         width: 4px;
         height: 4px;
-        background: Theme.accent;
+        border-radius: 2px;
+        background: Theme.tool-orange;
     }
 
     touch := TouchArea { clicked => { root.clicked(); } }

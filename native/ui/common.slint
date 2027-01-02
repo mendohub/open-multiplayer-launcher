@@ -46,6 +46,11 @@ export struct Connection {
     last-y: float,
     top: string,
     middle: string,
+    // The ones of the client of SA-MP: a straight line and a dot for each ping.
+    straight: string,
+    dots: string,
+    // Between two of its lines, in milliseconds.
+    step: int,
 }
 
 // Of the whole public list, whatever the filters show. Empty until it loads.
@@ -53,6 +58,10 @@ export struct Totals {
     samp: string,
     omp: string,
     players: string,
+    // Of the servers that the list shows.
+    shown: string,
+    shown-players: string,
+    shown-slots: string,
 }
 
 export struct Choice {
@@ -264,8 +273,19 @@ export struct Texts {
     only-samp: string,
     only-with-players: string,
     only-unlocked: string,
+    only-with-room: string,
     languages: string,
     server-language: string,
+    filter: string,
+    with-room: string,
+    not-empty: string,
+    no-password: string,
+    host-name: string,
+    total-slots: string,
+    internet-list: string,
+    recent-servers: string,
+    dark-mode: string,
+    reset-layout: string,
     server-info: string,
     website-short: string,
     refresh-list: string,
@@ -860,20 +880,21 @@ export global Theme {
             outline: #9A9A9A, thumb: #C4C4C4, thumb-hover: #8F8F8F,
         },
         {
-            code: "classic", name: App.texts.theme-classic, look: Look.classic, light: true, text: #000000,
-            title: @linear-gradient(180deg, #FFFFFF 0%, #DCE3EC 100%),
-            accent: #1F5FBF, on-accent: #FFFFFF,
+            // These two have the colors that open.mp gave to them in its launcher.
+            code: "classic", name: App.texts.theme-classic, look: Look.classic, light: true, text: #181B20,
+            title: #E9EDF3,
+            accent: #1761A3, on-accent: #FFFFFF,
             background: #F0F0F0, item: #F0F0F0, input: #FFFFFF,
-            button: #E4E4E4, button-hover: #D3E5F6, row: #D9E8F7, border: #B4B4B4,
-            outline: #8A8A8A, thumb: #C2C2C2, thumb-hover: #9A9A9A,
+            button: #D7DBE0, button-hover: #DCE8F8, row: #DCE8F8, border: #D8DCE2,
+            outline: #A0A0A0, thumb: #A0A0A0, thumb-hover: #586372,
         },
         {
-            code: "classic-dark", name: App.texts.theme-classic-dark, look: Look.classic, light: false,
-            title: @linear-gradient(180deg, #414A58 0%, #2C323C 100%),
-            accent: #F5A04A, on-accent: #14171C,
-            background: #2A2F38, item: #262B33, input: #181C22,
-            button: #343B46, button-hover: #424B58, row: #35404E, border: #454E5B,
-            outline: #6A7482, thumb: #566070, thumb-hover: #7C8798,
+            code: "classic-dark", name: App.texts.theme-classic-dark, look: Look.classic, light: false, text: #F0F3F7,
+            title: #303843,
+            accent: #87B9FC, on-accent: #191E24,
+            background: #252A31, item: #252A31, input: #191E24,
+            button: #333C48, button-hover: #3A434F, row: #333C48, border: #3A434F,
+            outline: #626D7A, thumb: #626D7A, thumb-hover: #AAB5C4,
         },
         {
             code: "98", name: App.texts.theme-98, look: Look.bevel, light: true, text: #000000,
@@ -924,7 +945,7 @@ export global Theme {
     // With a title bar of another color.
     out property <bool> titled: root.bevel || root.look == Look.classic;
     // What is selected is filled with the accent.
-    private property <bool> filled: root.square || (root.client && root.light);
+    private property <bool> filled: root.square;
     // The ones of Windows, but for the usual one, which is in the launcher.
     out property <string> font: root.titled ? "Tahoma" : root.look == Look.terminal ? "Consolas" : "Montserrat";
 
@@ -944,11 +965,11 @@ export global Theme {
     out property <color> play: root.light ? (root.bevel ? #0A5C1C : #23853A) : root.bevel ? #A8E68C : #5DCF49;
     // Of the buttons to play and to add a server. Some themes only color what
     // is written over them.
-    out property <color> green: root.bevel ? root.button : root.look == Look.plain || root.look == Look.terminal ? root.accent
+    out property <color> green: root.client ? (root.light ? #1761A3 : #245B9A) : root.bevel ? root.button : root.look == Look.plain || root.look == Look.terminal ? root.accent
         : root.bright ? root.colors.green : #2D6A3A;
-    out property <color> green-hover: root.bevel ? root.button-hover : root.look == Look.plain || root.look == Look.terminal ? root.accent.with-alpha(0.85)
+    out property <color> green-hover: root.client ? (root.light ? #194D8B : #1B477F) : root.bevel ? root.button-hover : root.look == Look.plain || root.look == Look.terminal ? root.accent.with-alpha(0.85)
         : root.bright ? root.colors.green.mix(#FFFFFF, 0.75) : #37824A;
-    out property <color> on-green: root.bevel ? root.play : root.look == Look.plain || root.look == Look.terminal ? root.on-accent
+    out property <color> on-green: root.client ? #FFFFFF : root.bevel ? root.play : root.look == Look.plain || root.look == Look.terminal ? root.on-accent
         : root.bright ? #12291C : #FAFAFA;
     // Whether those buttons fade when they cannot be pressed.
     out property <bool> fades: !root.dim;
@@ -962,7 +983,7 @@ export global Theme {
     private property <bool> gray-favorite: root.square || root.look == Look.plain;
     out property <color> favorite-box: root.gray-favorite ? root.button : root.light ? #B3403C : #6A2021;
     out property <color> on-favorite: root.gray-favorite ? root.favorite : #ffffffdd;
-    out property <color> placeholder: root.dim ? #909090 : root.text.with-alpha(0.7);
+    out property <color> placeholder: root.client ? (root.light ? #414A56 : #BFCADA) : root.dim ? #909090 : root.text.with-alpha(0.7);
     // Of the numbers that are only there to be looked for.
     out property <color> faint: root.dim ? #6c6c6c : root.text.with-alpha(0.6);
     out property <color> item: root.colors.item;
@@ -971,13 +992,14 @@ export global Theme {
     out property <color> input: root.colors.input;
     out property <color> row: root.colors.row;
     // Behind the selected server.
-    out property <color> selected: root.filled ? root.accent
+    out property <color> selected: root.client ? (root.light ? #0078D7 : #215E9E)
+        : root.filled ? root.accent
         : root.dim ? root.input : root.accent.with-alpha(root.look == Look.plain ? 0.12 : 0.2);
-    out property <color> on-selected: root.filled ? root.on-accent : root.text;
+    out property <color> on-selected: root.client ? #FFFFFF : root.filled ? root.on-accent : root.text;
     // Of the lines, and around the windows.
     out property <color> border: root.colors.border;
     // Around the boxes and the buttons: some themes do not have any.
-    out property <color> edge: root.look == Look.soft || root.look == Look.plain ? transparent : root.border;
+    out property <color> edge: root.look == Look.soft || root.look == Look.plain ? transparent : root.client ? root.outline : root.border;
     // Of the list of servers, and of the small ones next to it.
     out property <color> list: root.usual ? root.item : root.dense ? root.input : transparent;
     out property <color> side-list: root.look == Look.soft ? root.item : root.list;
@@ -985,6 +1007,7 @@ export global Theme {
     public pure function row-color(odd: bool, offline: bool) -> color {
         return root.usual ? root.row.with-alpha(offline ? 0.2 : 0.5)
             : root.look == Look.soft ? root.item
+            : root.client ? (odd ? root.stripe : transparent)
             : root.dense && odd ? root.text.with-alpha(0.05) : transparent;
     }
     // Each server fills its row, without a space to the next one.
@@ -1006,7 +1029,12 @@ export global Theme {
         return root.bevel || root.edge.alpha == 0 ? transparent
             : selected ? root.accent : hovered ? root.button-hover : root.border;
     }
-    // Of the icons of the client of SA-MP, which were not gray.
+    // Only of the client of SA-MP: every other row, and its menus and status bar.
+    out property <color> stripe: root.light ? #EFEFEF : #282F37;
+    out property <color> panel: root.light ? #F7F8FA : #20262E;
+    out property <bool> dark: !root.light;
+    // Of its icons, which were not gray.
+    out property <color> tool-orange: root.light ? #C65F00 : #F5962D;
     out property <color> tool-yellow: root.light ? #A87400 : #F2D04B;
     out property <color> tool-green: root.light ? #3F8A14 : #7FC241;
     out property <color> tool-blue: root.light ? #1F6FBF : #6FB3F2;
@@ -1029,11 +1057,11 @@ export global Theme {
     out property <color> error-border: root.light ? #E5B1AC : #5A2A2C;
     out property <color> error-box: root.light ? #FBE6E4 : #2A1518;
     out property <color> off: root.light ? #6F6C7C : #A09EAC;
-    out property <length> row-height: root.dense ? 22px : 34px;
+    out property <length> row-height: root.client ? 19px : root.dense ? 22px : 34px;
     // What a server fills of its row.
-    out property <length> row-box: root.dense ? 22px : root.look == Look.plain ? 33px : root.box;
-    out property <length> text-size: root.dense ? 13px : 14.8px;
-    out property <length> title-size: root.dense ? 13.5px : 15.7px;
+    out property <length> row-box: root.client ? 19px : root.dense ? 22px : root.look == Look.plain ? 33px : root.box;
+    out property <length> text-size: root.client ? 11px : root.dense ? 13px : 14.8px;
+    out property <length> title-size: root.client ? 12px : root.dense ? 13.5px : 15.7px;
     // How long something is pressed before it can be moved.
     out property <duration> hold-time: 200ms;
     // Columns of the servers. The name has the rest.
@@ -1447,7 +1475,8 @@ export component ThinScrollBar inherits Rectangle {
     width: 6px;
     visible: root.content > root.height;
     border-radius: Theme.square ? 0px : self.width / 2;
-    background: Theme.bevel ? Theme.row : Theme.list.alpha > 0 ? Theme.item : transparent;
+    // The rows of the client go under it.
+    background: Theme.client ? transparent : Theme.bevel ? Theme.row : Theme.list.alpha > 0 ? Theme.item : transparent;
 
     function scroll-to(offset: length) {
         root.offset = clamp(offset, min(root.height - root.content, 0px), 0px);
@@ -1790,17 +1819,28 @@ export component StatusBar inherits Rectangle {
     // While there are no totals.
     in property <string> message;
 
-    height: Theme.dense ? 24px : 30px;
-    background: Theme.look == Look.plain ? Theme.background : Theme.item;
+    height: Theme.client ? 22px : Theme.dense ? 24px : 30px;
+    background: Theme.client ? Theme.panel : Theme.look == Look.plain ? Theme.background : Theme.item;
 
     Rectangle {
         y: 0;
         height: 1px;
-        background: Theme.border;
+        background: Theme.client ? Theme.outline : Theme.border;
     }
 
-    HorizontalLayout {
-        padding-left: Theme.client ? 8px : 14px;
+    // As that program wrote it.
+    if Theme.client: Label {
+        x: 9px;
+        y: 1px;
+        width: parent.width - 18px;
+        height: 20px;
+        text: root.totals.players == "" ? root.message
+            : App.texts.menu-servers + ": " + root.totals.shown + " · " + App.texts.players + ": " + root.totals.shown-players + " · " + App.texts.total-slots + ": " + root.totals.shown-slots;
+        color: Theme.placeholder;
+    }
+
+    if !Theme.client: HorizontalLayout {
+        padding-left: 14px;
         padding-right: 14px;
         padding-top: 1px;
         spacing: 12px;
