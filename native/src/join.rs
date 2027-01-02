@@ -345,6 +345,7 @@ impl Ui {
                 omp_client: true,
                 skip_loading: state.store.data.skip_loading_screen,
                 extra_shots: state.store.data.extra_screenshots,
+                pause_menu: !state.store.data.original_pause_menu,
                 camera: state.store.data.camera(),
                 language: Language::from_code(&state.store.data.language),
             };
@@ -520,6 +521,7 @@ pub fn launch_direct(direct: args::Direct, settings: &store::Data) -> Result<(),
             omp_client: direct.omp_client,
             skip_loading: settings.skip_loading_screen,
             extra_shots: settings.extra_screenshots,
+            pause_menu: !settings.original_pause_menu,
             camera: settings.camera(),
             language,
         };

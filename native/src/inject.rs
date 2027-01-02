@@ -42,7 +42,16 @@ const LOAD_TIMEOUT_MS: u32 = 30_000;
 /// itself does. Loading it while Windows is still preparing the game closes it
 /// with some compatibility settings, like the one that turns off the fullscreen
 /// optimizations.
-pub fn start(command: &mut Command, dll: &Path) -> Result<Child> {
+///
+/// `prepare` changes the game before its code runs too, so that the mods always
+/// find the same: ModLoader, for one, moves the menus as soon as it can. It is told
+/// if the game is already running. If it is not, and `prepare` returns false
+/// because nothing can be changed yet, it is called again when it is.
+pub fn start(
+    command: &mut Command,
+    dll: &Path,
+    mut prepare: impl FnMut(&Child, bool) -> bool,
+) -> Result<Child> {
     let mut game = command.creation_flags(CREATE_SUSPENDED).spawn().map_err(|error| match error
         .raw_os_error()
     {
@@ -64,6 +73,7 @@ pub fn start(command: &mut Command, dll: &Path) -> Result<Child> {
     // SAFETY: the name is a valid string, and kernel32 is never unloaded.
     let kernel32 = unsafe { GetModuleHandleW(windows_sys::core::w!("kernel32.dll")) };
     let loaded = load_library(&game, kernel32, dll);
+    let is_prepared = loaded.is_ok() && prepare(&game, false);
     // SAFETY: the handle is open, with the right to resume the thread.
     if unsafe { ResumeThread(main_thread.0) } == u32::MAX {
         let error = last_error("resume the game");
@@ -73,6 +83,9 @@ pub fn start(command: &mut Command, dll: &Path) -> Result<Child> {
     if let Err(error) = loaded {
         info!("Could not load the client before the game starts: {error}");
         inject(&mut game, dll)?;
+    }
+    if !is_prepared {
+        prepare(&game, true);
     }
     Ok(game)
 }
@@ -258,6 +271,12 @@ pub struct Patch<'a> {
     pub original: &'a [u8],
     /// Never longer than the original.
     pub replacement: Cow<'a, [u8]>,
+}
+
+/// The code of a call (0xe8) or a jump (0xe9).
+pub fn go(instruction: u8, from: usize, to: usize) -> Vec<u8> {
+    let distance = to.wrapping_sub(from + 5) as u32;
+    [&[instruction][..], &distance.to_le_bytes()].concat()
 }
 
 /// Changes the code of the game only where it is the expected one: other mods

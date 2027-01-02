@@ -30,6 +30,7 @@ mod net;
 mod omp_client;
 mod own_mods;
 mod packages;
+mod pause_menu;
 mod profiles;
 mod running;
 mod samp;

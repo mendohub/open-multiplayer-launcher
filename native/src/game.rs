@@ -18,7 +18,7 @@ use crate::errors::*;
 use crate::files::ClientFiles;
 use crate::inject::Patch;
 use crate::texts::Language;
-use crate::{camera, client_texts, inject, omp_client, screenshots};
+use crate::{camera, client_texts, inject, omp_client, pause_menu, screenshots};
 
 /// Compatibility settings of Windows for the programs that are opened.
 const COMPATIBILITY_VARIABLE: &str = "__COMPAT_LAYER";
@@ -79,8 +79,10 @@ pub struct Launch {
     pub skip_loading: bool,
     /// Two more of each screenshot: see `screenshots.rs`.
     pub extra_shots: bool,
+    /// The pause menu with only what is used in SA-MP.
+    pub pause_menu: bool,
     pub camera: camera::Options,
-    /// Of the messages that the client writes in the chat.
+    /// Of the messages that the client writes in the chat, and of that menu.
     pub language: Language,
 }
 
@@ -214,32 +216,67 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     }
 
     info!("Opening {} with {SAMP_DLL}", exe.display());
-    let mut game = inject::start(&mut command, &samp)?;
-    info!("{SAMP_DLL} is loaded in the process {}", game.id());
-    if launch.skip_loading {
-        for patch in &NO_LOADING_SCREEN {
-            if let Err(error) = inject::apply(&game, patch) {
-                warn!("Could not skip all the loading screen: {error}");
-            }
+    let mut reconnects = launch.pause_menu && omp.as_deref().is_some_and(omp_client::is_patched);
+    let mut game = inject::start(&mut command, &samp, |game, is_running| {
+        // Some executables unpack themselves when they start.
+        if !is_running && !is_unpacked(game) {
+            return false;
         }
-    }
-    // The game can be played without it.
-    if let Err(error) = camera::apply(&game, &launch.camera) {
-        warn!("Could not change the cameras: {error}");
-    }
-    // Before the plugin, which looks for some of them.
-    if let Err(error) = client_texts::translate_samp(&game, launch.language) {
-        warn!("Could not translate the messages of {SAMP_DLL}: {error}");
-    }
-    if let Err(error) = screenshots::start(&game, launch.extra_shots, launch.language) {
-        warn!("The screenshots will stop the game for a moment: {error}");
-    }
+        reconnects = prepare(game, launch, reconnects);
+        true
+    })?;
+    info!("{SAMP_DLL} is loaded in the process {}", game.id());
     if let Some(omp) = omp {
         inject::inject(&mut game, &omp)?;
         info!("{OMP_CLIENT_DLL} is loaded");
     }
+    if reconnects {
+        if let Err(error) = pause_menu::connect(&game) {
+            warn!("The pause menu will not reconnect: {error}");
+        }
+    }
     info!("Game started");
     Ok(game)
+}
+
+/// The code of the game is already in its memory.
+fn is_unpacked(game: &Child) -> bool {
+    /// Where the game draws its first loading screen.
+    const KNOWN: (usize, [u8; 5]) = (0x5909aa, [0xbe, 0xc8, 0x00, 0x00, 0x00]);
+    inject::read(game, KNOWN.0).is_ok_and(|code: [u8; 5]| code == KNOWN.1)
+}
+
+/// Makes every change of the launcher in the game and in its SA-MP. The game can
+/// be played without any of them. All of them go before `omp-client.dll`, which
+/// looks for some of the texts and makes its own copy of the menus. Returns if the
+/// menu is ready to reconnect with it.
+fn prepare(game: &Child, launch: &Launch, reconnects: bool) -> bool {
+    if launch.skip_loading {
+        for patch in &NO_LOADING_SCREEN {
+            if let Err(error) = inject::apply(game, patch) {
+                warn!("Could not skip all the loading screen: {error}");
+            }
+        }
+    }
+    if let Err(error) = camera::apply(game, &launch.camera) {
+        warn!("Could not change the cameras: {error}");
+    }
+    if let Err(error) = client_texts::translate_samp(game, launch.language) {
+        warn!("Could not translate the messages of {SAMP_DLL}: {error}");
+    }
+    if let Err(error) = screenshots::start(game, launch.extra_shots, launch.language) {
+        warn!("The screenshots will stop the game for a moment: {error}");
+    }
+    if !launch.pause_menu {
+        return false;
+    }
+    match pause_menu::apply(game, reconnects, launch.language) {
+        Ok(()) => reconnects,
+        Err(error) => {
+            warn!("Could not change the pause menu: {error}");
+            false
+        }
+    }
 }
 
 /// ModernCore is in one of the folders of the game where plugins are loaded.

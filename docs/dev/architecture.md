@@ -88,12 +88,13 @@ fn do_something(&self) {
 2. `Ui::launch` checks nickname, game and SA-MP, and starts a thread.
 3. `game::launch` in that thread:
    - gets `omp-client.dll` (`ClientFiles::omp_client`) and makes its patched copy, with its messages translated (`omp_client::prepare`);
-   - starts the game suspended and loads `samp.dll` in it (`inject::start`);
+   - starts the game suspended, loads `samp.dll` in it (`inject::start`), and makes its changes (`game::prepare`) before letting it run;
    - writes the patches of the loading screen in memory, if the user wants (`inject::apply`);
    - changes its cameras in the same way, if the user wants (`camera::apply`);
    - translates the messages of `samp.dll` (`client_texts::translate_samp`), before the plugin, which looks for some of them;
    - makes the game leave its screenshots to the launcher (`screenshots::start`);
-   - loads `omp-client.dll` once the game is ready (`inject::inject`).
+   - changes the pause menu, unless the user turned it off (`pause_menu::apply`), before the plugin, which copies it;
+   - loads `omp-client.dll` once the game is ready (`inject::inject`), and makes the option to reconnect call it (`pause_menu::connect`).
 4. `Ui::launched`: the window minimizes to the tray, and the server goes to recent. On error, the window tells what happened and offers the action that solves it (`JoinAction`).
 5. The same thread waits in `Running::wait` until the game closes. It also closes a game that stayed in memory without a window.
 6. `Ui::game_closed`: adds the time played, keeps the chat (`keep_chat`), brings the window back and explains a failure (`explain_close`).
@@ -144,6 +145,6 @@ A game opened by something else, or by this launcher before closing it, is found
 | The numbers of the tabs in `ui/main.slint` | `TAB_*` and `TAB_NAMES` in `src/main.rs` |
 | The tabs of the settings in `ui/dialogs.slint` | `SETTINGS_DIAGNOSIS` in `src/main.rs` |
 | The version in `Cargo.toml` | `Cargo.lock` (`cargo check` does it) |
-| The MD5 of `omp-client.dll` in `src/files.rs` | The offsets and the MD5 in `src/omp_client.rs`, and its texts in `src/client_texts.rs` |
+| The MD5 of `omp-client.dll` in `src/files.rs` | The offsets and the MD5 in `src/omp_client.rs`, its texts in `src/client_texts.rs`, and `OMP_RECONNECT` in `src/pause_menu.rs` |
 | `README.md` | `README.en.md`, with the same content |
 | The command line in `src/args.rs` | `USAGE`, both READMEs, and [data.md](./data.md) |

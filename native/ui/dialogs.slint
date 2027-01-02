@@ -1032,6 +1032,7 @@ export component SettingsWindow inherits Modal {
     // 0 if it is off.
     in property <int> field-of-view;
     in property <bool> extra-shots;
+    in property <bool> pause-menu;
     in property <bool> discord;
     in property <bool> auto-update;
     in property <bool> auto-mods;
@@ -1053,6 +1054,7 @@ export component SettingsWindow inherits Modal {
     callback toggle-field-of-view;
     callback field-of-view-changed(int);
     callback toggle-extra-shots;
+    callback toggle-pause-menu;
     callback toggle-discord;
     callback toggle-auto-update;
     callback toggle-auto-mods;
@@ -1331,6 +1333,19 @@ export component SettingsWindow inherits Modal {
                         Switch {
                             checked: root.extra-shots;
                             clicked => { root.toggle-extra-shots(); }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/pause.svg");
+                        name: App.texts.pause-menu;
+                        hint: App.texts.pause-menu-hint;
+
+                        Switch {
+                            checked: root.pause-menu;
+                            clicked => { root.toggle-pause-menu(); }
                         }
                     }
                 }

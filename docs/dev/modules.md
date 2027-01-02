@@ -33,11 +33,12 @@ Every file of `native/src/`, by area. The comment at the top of each file says t
 |---|---|---|
 | `join.rs` | The window to join, what is checked before, and what happens after. Uses the window | `open_join`, `launch`, `play_now`, `game_closed` |
 | `game.rs` | Starts `gta_sa.exe` with its arguments. Detects a wrong one. Model cache of SA-MP | `launch`, `has_wrong_exe` |
-| `inject.rs` | Creates the process suspended and loads DLLs in it. Reads and writes its memory, with `Patch`es where it is code | `start`, `inject`, `apply`, `apply_all`, `read_library`, `write_constant`, `leave` |
+| `inject.rs` | Creates the process suspended and loads DLLs in it. Reads and writes its memory, with `Patch`es where it is code | `start`, `inject`, `apply`, `apply_all`, `read_library`, `write_constant`, `leave`, `go` |
 | `camera.rs` | The cameras of the game: first person, without the cinematic one, and the field of view. See [game.md](./game.md) | `patches`, `apply` |
-| `client_texts.rs` | The messages that SA-MP and `omp-client.dll` write in the chat, in the language of the launcher | `SAMP`, `SHARED`, `OMP`, `translate_samp`, `translate_omp`, `saved` |
+| `client_texts.rs` | The messages that SA-MP and `omp-client.dll` write in the chat, and the texts of the pause menu, in the language of the launcher | `SAMP`, `SHARED`, `OMP`, `PAUSE_MENU`, `translate_samp`, `translate_omp`, `saved`, `pause_menu` |
 | `screenshots.rs` | Saves the screenshots of SA-MP without stopping the game, and the two copies. See [game.md](./game.md#the-screenshots) | `VERSIONS`, `start`, `finish` |
-| `omp_client.rs` | Makes a patched copy of `omp-client.dll`, only for the exact known build | `PATCHES`, `prepare` |
+| `pause_menu.rs` | The pause menu of the game with only what is used in SA-MP, and the option to reconnect. See [game.md](./game.md#the-pause-menu) | `apply`, `connect` |
+| `omp_client.rs` | Makes a patched copy of `omp-client.dll`, only for the exact known build | `PATCHES`, `prepare`, `is_patched` |
 | `running.rs` | Finds an open game, waits until it closes, and ends one that stayed without a window | `find`, `Running::wait` |
 | `crash.rs` | Reads the error messages of the game and the event log of Windows | `Watch`, `reported` |
 | `diagnosis.rs` | The Diagnosis tab, the message after a failure, and the report to copy. Uses the window | `Cause`, `Subject::check`, `explain_close` |

@@ -1,6 +1,6 @@
 # The code of the game
 
-What the launcher changes in the memory of GTA San Andreas, and how to find out how something in the game works. For `camera.rs`, `screenshots.rs`, the patches of `game.rs`, and anything similar.
+What the launcher changes in the memory of GTA San Andreas, and how to find out how something in the game works. For `camera.rs`, `screenshots.rs`, `pause_menu.rs`, the patches of `game.rs`, and anything similar.
 
 ## The reference: gta-reversed
 
@@ -21,12 +21,12 @@ It is a reference to read. Nothing from it is copied in the launcher.
 
 ## Rules for a change
 
-1. It is made in memory, after `inject::start` and before the game runs its own code. Never in a file of the user.
+1. It is made in memory, in `game::prepare`, which `inject::start` calls before the game runs its own code. Never in a file of the user. Only an executable that unpacks itself is changed when it is already running.
 2. Each `Patch` has the original bytes. Changes that need each other go in one `inject::apply_all`: if one is not as expected, none is made, and the game opens without them.
 3. The original protected `gta_sa.exe` is encrypted until it runs, so nothing matches there. SA-MP does not work with it either.
 4. Check that `samp.dll` (every version) and `omp-client.dll` do not change the same place.
-5. Code of our own goes in `global_asm!`, and is copied to the empty end of the code of the game (0x857480 to 0x858000). That way no new memory that can be executed is made, which antivirus programs watch. That memory cannot be written by the game: it is only for code and constants. What has to change goes in the empty end of its data (0xCAFF00).
-6. Nothing that gives an advantage by seeing or doing what the server does not allow. And off by default.
+5. Code of our own goes in `global_asm!`, and is copied to the empty end of the code of the game (0x857480 to 0x858000, and the last 96 bytes are for `pause_menu.rs`). That way no new memory that can be executed is made, which antivirus programs watch. That memory cannot be written by the game: it is only for code and constants. What has to change goes in the empty end of its data (0xCAFF00).
+6. Nothing that gives an advantage by seeing or doing what the server does not allow. And off by default, except the pause menu: the owner asked for it.
 
 ## The cameras
 
@@ -97,8 +97,22 @@ The message of the chat is written by the same code, with the function of SA-MP,
 
 The code goes in the empty end of the code of `samp.dll`. The version with the least has 848 bytes, and almost all of them are used: `the_code_fits_and_knows_its_data` checks it. For another version of SA-MP, add it to `VERSIONS`: look for what uses the text `Screenshot Taken`, and the call before it with the numbers 3 and 0 is the one.
 
+## The pause menu
+
+The game keeps its menus in a table (0x8CE008): 44 of them, with 0xE2 bytes each, a name, and 12 options of 18 bytes. `pause_menu.rs` changes three things in it, before `omp-client.dll` is loaded, because the plugin copies the table and makes the game use its copy. ModLoader also moves the table, as soon as the game starts to run. The change has to go first, or the original menu would be seen some of the times. The address of the table is read from the code of the game (`ITEMS_ADDRESS`), in case it was already moved:
+
+- the options of the pause menu (41), with `RECONNECT` among them;
+- in the map (5), the options (33) and the question before quitting (35), which option is selected again when the player goes back;
+- the names of the texts. The game looks for each one in its own file, in its own language. A name that starts with 1 has the place of a text of `client_texts::pause_menu` instead, and the four calls that look for them go first through `TEXT_CODE`. What is inside of the map and the options is still in the language of the game.
+
+The fonts of the game have their own numbers for the letters that are not in English (`menu_letter`), and they do not have `ã` nor `õ`.
+
+To reconnect, `omp-client.dll` already has a function, which it only uses when the launcher of open.mp asks for it. `connect` finds it once the plugin is loaded, checks its code, and makes the new option call it. Without the plugin, or with another build of it, the option is not in the menu.
+
+That function alone fails about half of the times with a player that has already spawned. While the connection is opened, the player gets damage from a fall, SA-MP sends it too soon, and the server ignores that player. So `PROTECT_CODE` first gives the player the protection that SA-MP itself gives until the first spawn (`CPhysical::m_nPhysicalFlags`, 0xFC0000). SA-MP takes it away when the player spawns.
+
 ## Trying it
 
-`knows_the_code_of_the_game` compares the original bytes with a `gta_sa.exe`. `opens_the_game_with_the_cameras` opens the game with all the options, and with SA-MP if its folder has it, but without a server. Both need `GTA_SA_EXE`.
+`knows_the_code_of_the_game` and `knows_the_menu_of_the_game` compare the original bytes with a `gta_sa.exe`. `opens_the_game_with_the_cameras` opens the game with all the options, and with SA-MP if its folder has it, but without a server. Both need `GTA_SA_EXE`.
 
 Use **a copy** of a game, never the one of the user. In the copy of `gta_sa.exe`, replace `GTA San Andreas User Files` with another text of the same length, so it does not touch the settings and saved games in Documents.

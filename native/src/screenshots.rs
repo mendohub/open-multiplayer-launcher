@@ -28,7 +28,7 @@ use windows_sys::Win32::System::Threading::{
 use crate::client_texts;
 use crate::constants::SAMP_DLL;
 use crate::errors::*;
-use crate::inject::{self, Patch};
+use crate::inject::{self, go, Patch};
 use crate::texts::Language;
 
 /// In the code below, the address of `Shared`.
@@ -611,12 +611,6 @@ fn empty_end(library: &[u8]) -> Option<(usize, usize)> {
     let end = start.checked_add(len)?.next_multiple_of(16);
     let limit = end.next_multiple_of(0x1000);
     library.get(end..limit)?.iter().all(|byte| *byte == 0).then_some((end, limit - end))
-}
-
-/// A call (0xe8) or a jump (0xe9).
-fn go(instruction: u8, from: usize, to: usize) -> Vec<u8> {
-    let distance = to.wrapping_sub(from + 5) as u32;
-    [&[instruction][..], &distance.to_le_bytes()].concat()
 }
 
 /// Makes the game leave its screenshots to this launcher, which saves them until

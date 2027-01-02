@@ -133,7 +133,7 @@ const SHARED: [Message; 2] = [
     ["The server is restarting..", "Reiniciando el servidor..", "Reiniciando o servidor..."],
 ];
 
-const OMP: [Message; 6] = [
+const OMP: [Message; 8] = [
     [
         "Connected to an {8477B7}open.mp {A9C4E4}server.",
         "Conectado a un servidor {8477B7}open.mp",
@@ -149,6 +149,9 @@ const OMP: [Message; 6] = [
         "Desconectado del servidor. Se intentará reconectar en unos segundos.",
         "Desconectado do servidor. Tentando reconectar em alguns segundos.",
     ],
+    // It writes these two over the ones of `SHARED` while it reconnects.
+    ["Connnecting to the server..", "Volviendo a conectar...", "Conectando de novo..."],
+    ["Network data has changed.", "Cambió la conexión de red", "A conexão de rede mudou."],
     [
         "Screenshot Taken - sa-mp-%07i.png",
         "Captura guardada - sa-mp-%07i.png",
@@ -170,7 +173,6 @@ const OMP: [Message; 6] = [
     ],
 ];
 
-/// One byte for each letter, which is how the chat reads them.
 /// What is said after a screenshot, with the path after it. It is told from the
 /// folder of documents: the rest has the name of the user, and the chat is seen
 /// in the next one.
@@ -189,14 +191,57 @@ const SAVED_WITH_COPIES: Message = [
 /// The text for `screenshots.rs`.
 pub fn saved(copies: bool, language: Language) -> Vec<u8> {
     let message = if copies { &SAVED_WITH_COPIES } else { &SAVED };
-    let text = match language {
+    bytes(in_language(message, language))
+}
+
+/// The pause menu of `pause_menu.rs`: its title, its options in order, and what
+/// is asked before closing the game, with both answers. The letters of the game do
+/// not have ã nor õ.
+const PAUSE_MENU: [Message; PAUSE_MENU_LEN] = [
+    ["open.mp menu", "Menú de open.mp", "Menu do open.mp"],
+    ["Continue", "Continuar", "Continuar"],
+    ["Reconnect", "Reconectar", "Reconectar"],
+    ["View map", "Ver mapa", "Ver mapa"],
+    ["Options", "Opciones", "Ajustes"],
+    ["Quit the game", "Salir del juego", "Sair do jogo"],
+    [
+        "Are you sure you want to quit the game?",
+        "¿Seguro que quieres salir del juego?",
+        "Quer mesmo sair do jogo?",
+    ],
+    ["No", "No", "Cancelar"],
+    ["Yes", "Sí", "Sair"],
+];
+pub const PAUSE_MENU_LEN: usize = 9;
+
+/// The texts for `pause_menu.rs`, as the menus of the game read them.
+pub fn pause_menu(language: Language) -> [Vec<u8>; PAUSE_MENU_LEN] {
+    PAUSE_MENU.map(|message| {
+        let text = in_language(&message, language);
+        text.chars().map(menu_letter).chain([0]).collect()
+    })
+}
+
+/// The menus have their own numbers for the letters that are not in English.
+fn menu_letter(letter: char) -> u8 {
+    match letter {
+        'í' => 0xa2,
+        'ú' => 0xaa,
+        '¿' => 0xaf,
+        _ if letter.is_ascii() => letter as u8,
+        _ => b'?',
+    }
+}
+
+fn in_language(message: &Message, language: Language) -> &'static str {
+    match language {
         Language::English => message[0],
         Language::Spanish => message[1],
         Language::Portuguese => message[2],
-    };
-    bytes(text)
+    }
 }
 
+/// One byte for each letter, which is how the chat reads them.
 fn bytes(text: &str) -> Vec<u8> {
     text.chars().map(|letter| u8::try_from(letter).unwrap_or(b'?')).collect()
 }
@@ -308,9 +353,20 @@ mod tests {
             assert!(message[1..].iter().all(|text| text.chars().count() <= message[0].len()));
             assert!(!message.concat().contains('?'));
         }
-        for message in &OMP[4..] {
+        for message in &OMP[6..] {
             for text in &message[1..] {
                 assert_eq!(text.chars().count(), message[0].len(), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_pause_menu_has_letters_of_the_game() {
+        for language in [Language::English, Language::Spanish, Language::Portuguese] {
+            for (text, message) in pause_menu(language).iter().zip(&PAUSE_MENU) {
+                let questions = in_language(message, language).matches('?').count();
+                assert_eq!(text.iter().filter(|letter| **letter == b'?').count(), questions);
+                assert!(text.ends_with(&[0]) && text.len() > 1);
             }
         }
     }

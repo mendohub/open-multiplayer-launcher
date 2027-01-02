@@ -17,6 +17,7 @@ What already went wrong, and what was already decided. Read the part of what you
 | It opens, but it is the one of the user | Only one launcher is open at a time | `--new-instance` |
 | The launcher closes with a strange file | A panic. In the release build there is no way to recover (`panic = "abort"`) | No `unwrap` with data from outside |
 | `rg` does not find a name | It has hyphens in Slint and underscores in Rust | Search for both |
+| A change in the game works only some of the times | It was made with the game already running, at the same time as the mods make theirs | Make it in `game::prepare` |
 | The same file is replaced by two mods | They share it | `packages.rs` already counts who uses each file. Do not delete by hand |
 
 ## Security

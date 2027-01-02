@@ -20,6 +20,8 @@ use crate::texts::Language;
 // Must match the one in files.rs. The patches have to be reviewed
 // whenever the pinned build changes.
 const PATCHED_BUILD_MD5: &str = "dd705a6c2c9a668c0c0c7ab224e36dc0";
+/// Folder of the patched copy, next to the original.
+const PATCHED_DIR: &str = "patched";
 
 struct Patch {
     offset: usize,
@@ -77,6 +79,11 @@ pub fn prepare(omp_file: &str, skip_loading: bool, language: Language) -> PathBu
     }
 }
 
+/// It is the copy that `prepare` makes, so it is the build that is known.
+pub fn is_patched(dll: &Path) -> bool {
+    dll.parent().is_some_and(|dir| dir.ends_with(PATCHED_DIR))
+}
+
 fn create_patched_copy(original: &Path, skip_loading: bool, language: Language) -> Result<PathBuf> {
     let mut data = fs::read(original)?;
     if format!("{:x}", md5::compute(&data)) != PATCHED_BUILD_MD5 {
@@ -86,7 +93,7 @@ fn create_patched_copy(original: &Path, skip_loading: bool, language: Language) 
     client_texts::translate_omp(&mut data, language);
 
     // The file name stays the same, as other modules look the plugin up by it.
-    let dir = original.with_file_name("patched");
+    let dir = original.with_file_name(PATCHED_DIR);
     let patched = dir.join(OMP_CLIENT_DLL);
 
     // It cannot be overwritten while a running game uses it.

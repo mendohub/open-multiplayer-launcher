@@ -18,6 +18,7 @@ use log::info;
 use crate::constants::SAMP_DLL;
 use crate::errors::*;
 use crate::inject::{self, Patch};
+use crate::pause_menu;
 
 pub const LOWEST_FOV: i32 = 20;
 pub const HIGHEST_FOV: i32 = 120;
@@ -31,7 +32,7 @@ const EYES_HEIGHT: f32 = 0.08;
 /// Where the code of this file goes: the end of the code of the game, which is
 /// empty, so no new memory that can be executed has to be made.
 const SPACE: usize = 0x857480;
-const SPACE_LEN: usize = 0xb80;
+const SPACE_LEN: usize = pause_menu::SPACE - SPACE;
 /// The values that go before the code: two numbers, and the addresses that it
 /// needs for the command of SA-MP (`Commands`), or zeros.
 const FOV_MAX: usize = SPACE;
@@ -1431,7 +1432,7 @@ mod tests {
         let samp = folder.join(SAMP_DLL);
         let game = if samp.is_file() {
             game.args(["-c", "-n", "Test", "-h", "127.0.0.1", "-p", "7777"]);
-            inject::start(&mut game, &samp).unwrap()
+            inject::start(&mut game, &samp, |_, _| true).unwrap()
         } else {
             game.spawn().unwrap()
         };

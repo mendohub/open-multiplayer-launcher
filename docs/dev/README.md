@@ -58,6 +58,7 @@ Paths are from `native/`.
 | Skipping the loading screen | `src/game.rs`, `src/omp_client.rs` | |
 | The messages that the client writes in the chat | `src/client_texts.rs` | |
 | What F8 does in the game, and its copies | `src/screenshots.rs`, [game.md](./game.md#the-screenshots) | `SettingsWindow` in `ui/dialogs.slint` |
+| The pause menu of the game, and reconnecting | `src/pause_menu.rs`, [game.md](./game.md#the-pause-menu) | `SettingsWindow` in `ui/dialogs.slint` |
 | The cameras of the game: first person, cinematic, field of view | `src/camera.rs`, [game.md](./game.md) | `SettingsWindow` in `ui/dialogs.slint` |
 | Knowing that the game is open or closed | `src/running.rs` | |
 | Why the game failed, and the report | `src/crash.rs`, `src/diagnosis.rs` | `CrashWindow` and Diagnosis in `ui/dialogs.slint` |

@@ -83,6 +83,8 @@ pub struct Data {
     pub field_of_view: Option<i32>,
     /// Each screenshot also without the chat nor the HUD, and only the chat.
     pub extra_screenshots: bool,
+    /// The pause menu is the one for SA-MP unless the user turns it off.
+    pub original_pause_menu: bool,
     pub auto_update_launcher: bool,
     /// Of the active profile.
     pub auto_update_mods: bool,

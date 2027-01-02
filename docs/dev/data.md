@@ -39,6 +39,7 @@ If its folder cannot be written, `%LOCALAPPDATA%\mp.open.launcher` is used (`sto
 | `skipCinematicCamera` | bool | |
 | `fieldOfView` | number or null | From 20 to 120. Null is off: the one of the game, and without the command `/fov` |
 | `extraScreenshots` | bool | Three files for each F8: also `-chat.png` and `-clean.png` |
+| `originalPauseMenu` | bool | The user turned off the pause menu for SA-MP, which is on by default |
 | `autoUpdateLauncher`, `autoUpdateMods` | bool | Off by default |
 | `acceptedModsNotice` | bool | The notice before the first mod was accepted |
 | `recentNicknames` | list of text | |

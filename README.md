@@ -251,7 +251,7 @@ Para instalar uno que no está en el catálogo, pulsa **Instalar uno tuyo** y el
 
 ### A tu manera
 
-Agrega una vista en primera persona a la tecla V, a pie y en vehículo, salta la cámara cinematográfica y elige el campo de visión (de 20 a 120), que también cambias mientras juegas con `/fov`. Cada captura con F8 puede guardar tres: la completa, otra solo con el chat y fondo transparente, y otra sin HUD ni chat. También puedes saltar la pantalla de carga del juego, mostrar en Discord en qué servidor juegas, o dejar que el launcher y los mods se actualicen solos. Tú eliges qué encender.
+Agrega una vista en primera persona a la tecla V, a pie y en vehículo, salta la cámara cinematográfica y elige el campo de visión (de 20 a 120), que también cambias mientras juegas con `/fov`. Cada captura con F8 puede guardar tres: la completa, otra solo con el chat y fondo transparente, y otra sin HUD ni chat. El menú de pausa tiene solo lo que se usa en SA-MP, con una opción para reconectar al servidor sin cerrar el juego, y puedes volver al original. También puedes saltar la pantalla de carga del juego, mostrar en Discord en qué servidor juegas, o dejar que el launcher y los mods se actualicen solos. Tú eliges qué encender.
 
 <div align="center">
 <img src="./docs/images/es/settings.png" alt="Ajustes, sección Funciones" width="850">
@@ -300,7 +300,7 @@ Busca una versión nueva del launcher al abrirse, y de los mods al entrar en su 
 <summary><b>¿Modifica el juego?</b></summary>
 <br>
 
-Solo cuando tú instalas SA-MP o un mod. Las opciones de saltar la pantalla de carga y de las cámaras, las capturas y los mensajes traducidos se cambian en la memoria mientras el juego arranca, sin cambiar ningún archivo.
+Solo cuando tú instalas SA-MP o un mod. Las opciones de saltar la pantalla de carga y de las cámaras, el menú de pausa, las capturas y los mensajes traducidos se cambian en la memoria mientras el juego arranca, sin cambiar ningún archivo.
 
 El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de cargarla: no tiene el launcher dentro del juego (F9) ni agrega sus opciones al menú de pausa, porque están en Ajustes > Funciones, se corrige su pantalla de carga, que podía quedar en negro, y sus mensajes están en tu idioma. Los detalles están en `native/src/omp_client.rs`.
 

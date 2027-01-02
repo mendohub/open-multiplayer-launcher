@@ -651,6 +651,7 @@ export component MainWindow inherits Window {
     in property <bool> skip-cinematic;
     in property <int> field-of-view;
     in property <bool> extra-shots;
+    in property <bool> pause-menu;
     in property <bool> discord;
     in property <bool> auto-update;
     in property <bool> auto-mods;
@@ -739,6 +740,7 @@ export component MainWindow inherits Window {
     callback toggle-field-of-view;
     callback field-of-view-changed(int);
     callback toggle-extra-shots;
+    callback toggle-pause-menu;
     callback toggle-discord;
     callback toggle-auto-update;
     callback toggle-auto-mods;
@@ -2289,6 +2291,7 @@ export component MainWindow inherits Window {
         skip-cinematic: root.skip-cinematic;
         field-of-view: root.field-of-view;
         extra-shots: root.extra-shots;
+        pause-menu: root.pause-menu;
         discord: root.discord;
         auto-update: root.auto-update;
         auto-mods: root.auto-mods;
@@ -2315,6 +2318,7 @@ export component MainWindow inherits Window {
         toggle-field-of-view => { root.toggle-field-of-view(); }
         field-of-view-changed(value) => { root.field-of-view-changed(value); }
         toggle-extra-shots => { root.toggle-extra-shots(); }
+        toggle-pause-menu => { root.toggle-pause-menu(); }
         toggle-discord => { root.toggle-discord(); }
         toggle-auto-update => { root.toggle-auto-update(); }
         toggle-auto-mods => { root.toggle-auto-mods(); }
