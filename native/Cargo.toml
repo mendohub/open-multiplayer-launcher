@@ -11,6 +11,8 @@ dirs-next = "2"
 encoding_rs = "0.8"
 log = "0.4"
 md5 = "0.7"
+# For the screenshots. Slint already uses it, to read images.
+png = "0.18"
 rfd = { version = "0.17", default-features = false }
 rusty-leveldb = "4"
 # Only for the connections of the Windows before 10: see net.rs.

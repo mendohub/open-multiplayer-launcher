@@ -5,6 +5,7 @@ mod archives;
 mod args;
 mod camera;
 mod catalog;
+mod client_texts;
 mod clone;
 mod components;
 mod connection;
@@ -34,6 +35,7 @@ mod running;
 mod samp;
 mod samp_settings;
 mod screen;
+mod screenshots;
 mod settings;
 mod shortcut;
 mod store;
@@ -1021,6 +1023,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let result = direct.and_then(|direct| {
             join::launch_direct(direct, &settings).map_err(|error| error.into())
         });
+        screenshots::finish();
         if let Err(error) = result {
             show_message(&error);
         }
@@ -1149,6 +1152,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let _ = slint::invoke_from_event_loop(move || with_ui(move |ui| ui.open_message(&message)));
     std::thread::spawn(|| links::listen(|message| with_ui(move |ui| ui.open_message(&message))));
     let result = if is_hidden { slint::run_event_loop_until_quit() } else { window.run() };
+    screenshots::finish();
     ui.state.borrow_mut().save();
     log::info!("Launcher closed");
     result

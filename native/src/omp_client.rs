@@ -1,6 +1,6 @@
 //! Turns off the in-game launcher of omp-client.dll (F9) and the page that it
 //! adds to the pause menu: its option is in the settings of this launcher. Its
-//! loading screen is fixed, or turned off too.
+//! loading screen is fixed, or turned off too, and its messages are translated.
 //!
 //! The plugin is closed source, so a patched copy is made on this computer and
 //! injected instead. The downloaded file is never modified, and only the exact
@@ -12,8 +12,10 @@ use std::path::{Path, PathBuf};
 
 use log::warn;
 
+use crate::client_texts;
 use crate::constants::*;
 use crate::errors::*;
+use crate::texts::Language;
 
 // Must match the one in files.rs. The patches have to be reviewed
 // whenever the pinned build changes.
@@ -64,9 +66,9 @@ const _: () = {
 
 /// Returns the plugin to inject: the patched copy, or the given file when it is
 /// another build or the copy cannot be made.
-pub fn prepare(omp_file: &str, skip_loading: bool) -> PathBuf {
+pub fn prepare(omp_file: &str, skip_loading: bool, language: Language) -> PathBuf {
     let original = PathBuf::from(omp_file);
-    match create_patched_copy(&original, skip_loading) {
+    match create_patched_copy(&original, skip_loading, language) {
         Ok(patched) => patched,
         Err(e) => {
             warn!("Using the original {}: {}", OMP_CLIENT_DLL, e);
@@ -75,12 +77,13 @@ pub fn prepare(omp_file: &str, skip_loading: bool) -> PathBuf {
     }
 }
 
-fn create_patched_copy(original: &Path, skip_loading: bool) -> Result<PathBuf> {
+fn create_patched_copy(original: &Path, skip_loading: bool, language: Language) -> Result<PathBuf> {
     let mut data = fs::read(original)?;
     if format!("{:x}", md5::compute(&data)) != PATCHED_BUILD_MD5 {
         return Err(LauncherError::InvalidInput("its patches are for another build".to_string()));
     }
     apply_patches(&mut data, skip_loading)?;
+    client_texts::translate_omp(&mut data, language);
 
     // The file name stays the same, as other modules look the plugin up by it.
     let dir = original.with_file_name("patched");

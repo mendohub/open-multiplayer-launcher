@@ -10,6 +10,7 @@ use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 use log::info;
+use windows_sys::core::PCSTR;
 use windows_sys::Win32::Foundation::{HANDLE, HMODULE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -17,7 +18,8 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Memory::{
-    VirtualAllocEx, VirtualFreeEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
+    VirtualAllocEx, VirtualFreeEx, VirtualProtectEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE,
+    PAGE_READWRITE,
 };
 use windows_sys::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleBaseNameW};
 use windows_sys::Win32::System::Threading::{
@@ -296,17 +298,103 @@ pub fn read<const LEN: usize>(game: &Child, address: usize) -> Result<[u8; LEN]>
     Ok(bytes)
 }
 
-fn read_into(game: &Child, address: usize, bytes: &mut [u8]) -> Result<()> {
+/// What a library has in the memory of the game, from its start.
+pub fn read_library(game: &Child, library: HMODULE) -> Result<Vec<u8>> {
+    const PAGE: usize = 0x1000;
+    /// Much more than any version of SA-MP.
+    const LIMIT: usize = 0x400_0000;
+    let start = library as usize;
+    // Its size is at a fixed distance from the place that the first header tells.
+    let header = u32::from_le_bytes(read(game, start + 0x3c)?) as usize;
+    let size = u32::from_le_bytes(read(game, start + header.min(PAGE) + 0x50)?) as usize;
+    let mut data = vec![0; size.min(LIMIT)];
+    for (index, page) in data.chunks_mut(PAGE).enumerate() {
+        // Some parts cannot be read: they stay as zeros.
+        let _ = read_into(game, start + index * PAGE, page);
+    }
+    Ok(data)
+}
+
+/// Leaves that data in new memory of the game, until it closes. Returns where.
+pub fn leave(game: &Child, data: &[u8]) -> Result<usize> {
     let process = game.as_raw_handle() as HANDLE;
-    // SAFETY: the process handle is valid while `game` lives, and the size is
-    // the one of the buffer. An address that the game does not have only makes
-    // the call fail.
+    // SAFETY: the process handle is valid while `game` lives, and the memory is
+    // new, with the size that is written.
+    unsafe {
+        let options = MEM_COMMIT | MEM_RESERVE;
+        let memory = VirtualAllocEx(process, std::ptr::null(), data.len(), options, PAGE_READWRITE);
+        if memory.is_null() {
+            return Err(last_error("reserve memory"));
+        }
+        write_memory(process, memory as usize, data)?;
+        Ok(memory as usize)
+    }
+}
+
+/// Where the game has a function of kernel32. Launcher and game are both 32-bit,
+/// so it is at the same distance from the start of the library in both.
+pub fn system_function(game: &Child, name: PCSTR) -> Result<usize> {
+    let remote = find_module(game, "kernel32.dll")
+        .ok_or_else(|| LauncherError::Injection("kernel32.dll is not in the game".to_string()))?;
+    // SAFETY: kernel32 is in every process and is never released, and the name is
+    // a text that ends with 0.
+    unsafe {
+        let kernel32 = GetModuleHandleW(windows_sys::core::w!("kernel32.dll"));
+        let function =
+            GetProcAddress(kernel32, name).ok_or_else(|| last_error("find a function"))?;
+        Ok(remote as usize + (function as usize - kernel32 as usize))
+    }
+}
+
+/// Changes something that the game cannot write, like its texts.
+pub fn write_constant(game: &Child, address: usize, bytes: &[u8]) -> Result<()> {
+    let process = game.as_raw_handle() as HANDLE;
+    let place = address as *const c_void;
+    let mut protection = 0;
+    // SAFETY: the process handle is valid while `game` lives, and the sizes are
+    // the one of the buffer. The protection goes back to what it was.
+    unsafe {
+        if VirtualProtectEx(process, place, bytes.len(), PAGE_READWRITE, &mut protection) == 0 {
+            return Err(last_error("unprotect a text of the game"));
+        }
+        let (from, len) = (bytes.as_ptr().cast(), bytes.len());
+        let written = WriteProcessMemory(process, place, from, len, std::ptr::null_mut());
+        let error = last_error("change a text of the game");
+        VirtualProtectEx(process, place, bytes.len(), protection, &mut protection);
+        if written == 0 {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+fn read_into(game: &Child, address: usize, bytes: &mut [u8]) -> Result<()> {
+    read_memory(game.as_raw_handle() as HANDLE, address, bytes)
+}
+
+/// The same with a handle of the game, which has to be open.
+pub fn read_memory(process: HANDLE, address: usize, bytes: &mut [u8]) -> Result<()> {
+    // SAFETY: the size is the one of the buffer. A handle or an address that is
+    // not valid only makes the call fail.
     let read = unsafe {
         let (address, buffer) = (address as *const c_void, bytes.as_mut_ptr().cast());
         ReadProcessMemory(process, address, buffer, bytes.len(), std::ptr::null_mut())
     };
     if read == 0 {
         return Err(last_error("read the game"));
+    }
+    Ok(())
+}
+
+/// Writes in memory of the game that it can also write.
+pub fn write_memory(process: HANDLE, address: usize, bytes: &[u8]) -> Result<()> {
+    // SAFETY: as in `read_memory`.
+    let written = unsafe {
+        let (address, data) = (address as *const c_void, bytes.as_ptr().cast());
+        WriteProcessMemory(process, address, data, bytes.len(), std::ptr::null_mut())
+    };
+    if written == 0 {
+        return Err(last_error("write in the game"));
     }
     Ok(())
 }
@@ -320,7 +408,7 @@ impl Drop for OwnedHandle {
     }
 }
 
-fn last_error(action: &str) -> LauncherError {
+pub fn last_error(action: &str) -> LauncherError {
     let error = std::io::Error::last_os_error();
     match error.raw_os_error() {
         Some(ERROR_ACCESS_DENIED) => LauncherError::AccessDenied(action.to_string()),

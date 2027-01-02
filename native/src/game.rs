@@ -17,7 +17,8 @@ use crate::constants::*;
 use crate::errors::*;
 use crate::files::ClientFiles;
 use crate::inject::Patch;
-use crate::{camera, inject, omp_client};
+use crate::texts::Language;
+use crate::{camera, client_texts, inject, omp_client, screenshots};
 
 /// Compatibility settings of Windows for the programs that are opened.
 const COMPATIBILITY_VARIABLE: &str = "__COMPAT_LAYER";
@@ -76,7 +77,11 @@ pub struct Launch {
     pub omp_client: bool,
     /// Start without the loading screen of the game.
     pub skip_loading: bool,
+    /// Two more of each screenshot: see `screenshots.rs`.
+    pub extra_shots: bool,
     pub camera: camera::Options,
+    /// Of the messages that the client writes in the chat.
+    pub language: Language,
 }
 
 pub fn has_game(dir: &Path) -> bool {
@@ -176,7 +181,10 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     // The game works without this plugin, so its download never blocks it.
     let omp = match launch.omp_client.then(|| files.omp_client(progress)) {
         None => None,
-        Some(Ok(dll)) => Some(omp_client::prepare(&dll.to_string_lossy(), launch.skip_loading)),
+        Some(Ok(dll)) => {
+            let dll = dll.to_string_lossy();
+            Some(omp_client::prepare(&dll, launch.skip_loading, launch.language))
+        }
         Some(Err(error)) => {
             warn!("Starting without {OMP_CLIENT_DLL}: {error}");
             None
@@ -218,6 +226,13 @@ pub fn launch(launch: &Launch, progress: &dyn Fn(f32)) -> Result<Child> {
     // The game can be played without it.
     if let Err(error) = camera::apply(&game, &launch.camera) {
         warn!("Could not change the cameras: {error}");
+    }
+    // Before the plugin, which looks for some of them.
+    if let Err(error) = client_texts::translate_samp(&game, launch.language) {
+        warn!("Could not translate the messages of {SAMP_DLL}: {error}");
+    }
+    if let Err(error) = screenshots::start(&game, launch.extra_shots, launch.language) {
+        warn!("The screenshots will stop the game for a moment: {error}");
     }
     if let Some(omp) = omp {
         inject::inject(&mut game, &omp)?;

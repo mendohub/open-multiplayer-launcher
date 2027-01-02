@@ -63,7 +63,7 @@ fn do_something(&self) {
 
 `main()` in `src/main.rs`, in this order:
 
-1. `Args::parse`. Some arguments do one thing and leave without a window: `--help`, `--uninstall`, `--install-components`, and the complete data of a server (`join::launch_direct`).
+1. `Args::parse`. Some arguments do one thing and leave without a window: `--help`, `--uninstall`, `--install-components`, and the complete data of a server (`join::launch_direct`), which stays until the game closes because the screenshots are saved from there.
 2. `links::send_to_open_launcher`. If there is a launcher open, it gets the link or the server, and this one leaves.
 3. `prepare_files`: adopts files with older names, and starts the log.
 4. `Store::load`: reads `omp-launcher.json`, or imports the data of the previous launcher the first time.
@@ -87,10 +87,12 @@ fn do_something(&self) {
 1. `Ui::open_join` fills `JoinWindow` with the server, its profile and nickname. It tells in advance what is wrong with the game (`problem` in `src/join.rs`).
 2. `Ui::launch` checks nickname, game and SA-MP, and starts a thread.
 3. `game::launch` in that thread:
-   - gets `omp-client.dll` (`ClientFiles::omp_client`) and makes its patched copy (`omp_client::prepare`);
+   - gets `omp-client.dll` (`ClientFiles::omp_client`) and makes its patched copy, with its messages translated (`omp_client::prepare`);
    - starts the game suspended and loads `samp.dll` in it (`inject::start`);
    - writes the patches of the loading screen in memory, if the user wants (`inject::apply`);
    - changes its cameras in the same way, if the user wants (`camera::apply`);
+   - translates the messages of `samp.dll` (`client_texts::translate_samp`), before the plugin, which looks for some of them;
+   - makes the game leave its screenshots to the launcher (`screenshots::start`);
    - loads `omp-client.dll` once the game is ready (`inject::inject`).
 4. `Ui::launched`: the window minimizes to the tray, and the server goes to recent. On error, the window tells what happened and offers the action that solves it (`JoinAction`).
 5. The same thread waits in `Running::wait` until the game closes. It also closes a game that stayed in memory without a window.
@@ -142,6 +144,6 @@ A game opened by something else, or by this launcher before closing it, is found
 | The numbers of the tabs in `ui/main.slint` | `TAB_*` and `TAB_NAMES` in `src/main.rs` |
 | The tabs of the settings in `ui/dialogs.slint` | `SETTINGS_DIAGNOSIS` in `src/main.rs` |
 | The version in `Cargo.toml` | `Cargo.lock` (`cargo check` does it) |
-| The MD5 of `omp-client.dll` in `src/files.rs` | The offsets and the MD5 in `src/omp_client.rs` |
+| The MD5 of `omp-client.dll` in `src/files.rs` | The offsets and the MD5 in `src/omp_client.rs`, and its texts in `src/client_texts.rs` |
 | `README.md` | `README.en.md`, with the same content |
 | The command line in `src/args.rs` | `USAGE`, both READMEs, and [data.md](./data.md) |

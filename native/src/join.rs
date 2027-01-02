@@ -344,7 +344,9 @@ impl Ui {
                 data_dir: state.store.dir.clone(),
                 omp_client: true,
                 skip_loading: state.store.data.skip_loading_screen,
+                extra_shots: state.store.data.extra_screenshots,
                 camera: state.store.data.camera(),
+                language: Language::from_code(&state.store.data.language),
             };
             info!(
                 "Joining {} with the game in {}, SA-MP {:?}, skipping the loading screen: {}",
@@ -517,9 +519,15 @@ pub fn launch_direct(direct: args::Direct, settings: &store::Data) -> Result<(),
             data_dir: store::data_dir(),
             omp_client: direct.omp_client,
             skip_loading: settings.skip_loading_screen,
+            extra_shots: settings.extra_screenshots,
             camera: settings.camera(),
+            language,
         };
-        game::launch(&launch, &|_| ()).map(drop).map_err(Failure::Launch)
+        game::launch(&launch, &|_| ()).map_err(Failure::Launch)
+    });
+    // The screenshots are saved from here while the game is open.
+    let result = result.map(|mut game| {
+        let _ = game.wait();
     });
     result.map_err(|failure| describe(&failure, texts).0)
 }

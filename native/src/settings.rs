@@ -154,6 +154,23 @@ pub fn connect(window: &MainWindow, ui: &Rc<Ui>) {
         }
     });
     let handler = ui.clone();
+    window.on_toggle_extra_shots(move || {
+        let is_on = {
+            let data = &mut handler.state.borrow_mut().store.data;
+            data.extra_screenshots = !data.extra_screenshots;
+            data.extra_screenshots
+        };
+        if let Some(window) = handler.window.upgrade() {
+            window.set_extra_shots(is_on);
+        }
+        handler.save_later();
+        if is_on {
+            handler.show_toast(Notice::Done, |texts| texts.done_extra_shots_on);
+        } else {
+            handler.show_toast(Notice::Done, |texts| texts.done_extra_shots_off);
+        }
+    });
+    let handler = ui.clone();
     window.on_toggle_field_of_view(move || {
         let fov = {
             let data = &mut handler.state.borrow_mut().store.data;
@@ -270,6 +287,7 @@ impl Ui {
         window.set_first_person(camera.first_person);
         window.set_skip_cinematic(camera.skip_cinematic);
         window.set_field_of_view(camera.fov.unwrap_or_default());
+        window.set_extra_shots(data.extra_screenshots);
         window.set_discord(user_files::shows_discord());
         window.set_samp_settings(samp_settings::load());
         window.set_auto_update(data.auto_update_launcher);

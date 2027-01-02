@@ -31,7 +31,7 @@ const EYES_HEIGHT: f32 = 0.08;
 /// Where the code of this file goes: the end of the code of the game, which is
 /// empty, so no new memory that can be executed has to be made.
 const SPACE: usize = 0x857480;
-const SPACE_LEN: usize = 0xb00;
+const SPACE_LEN: usize = 0xb80;
 /// The values that go before the code: two numbers, and the addresses that it
 /// needs for the command of SA-MP (`Commands`), or zeros.
 const FOV_MAX: usize = SPACE;
@@ -60,6 +60,8 @@ const COMMAND_ADDED: usize = YAW + 36;
 /// and where it looked at: three numbers.
 const LAST_MODE: usize = YAW + 40;
 const LAST_FRONT: usize = YAW + 44;
+/// The number of the frame in which the camera already tilted the player.
+const TILTED: usize = YAW + 56;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
@@ -164,6 +166,7 @@ global_asm!(
     "mov ecx, edi",
     "mov eax, {update_frame}",
     "call eax",
+    "call 75f",
     "mov ecx, edi",
     "mov eax, {update_bones}",
     "call eax",
@@ -190,11 +193,43 @@ global_asm!(
     "call 2b",
     "dec eax",
     "jne 8f",
+    // The less it opens, the bigger the body of the player is seen. Below 90 the
+    // eyes go up, and below 70 no more: they would be out of where it fits. The
+    // number is 0 if it was not changed, which is a 70 too.
+    "push 90",
+    "pop eax",
+    "sub eax, dword ptr ds:[{fov_number}]",
+    "jle 9f",
+    "cmp eax, 20",
+    "jbe 10f",
+    "push 20",
+    "pop eax",
+    "10:",
+    "push eax",
+    "fild dword ptr [esp]",
+    "mov dword ptr [esp], {eyes_step}",
+    "fmul dword ptr [esp]",
+    "pop eax",
+    "fadd dword ptr [esi + {source} + 8]",
+    "fstp dword ptr [esi + {source} + 8]",
+    "9:",
     "call 70f",
     "8:",
     // Nearer than the walls that the player can touch: with the 0.3 of the game
-    // they could be seen through.
+    // they could be seen through. Above 90 even nearer, as the corners of the
+    // screen are farther than its center.
     "push {near}",
+    "mov eax, dword ptr ds:[{fov_number}]",
+    "sub eax, 90",
+    "jle 12f",
+    "push eax",
+    "fild dword ptr [esp]",
+    "mov dword ptr [esp], {near_step}",
+    "fmul dword ptr [esp]",
+    "pop eax",
+    "fadd dword ptr [esp]",
+    "fstp dword ptr [esp]",
+    "12:",
     "push dword ptr ds:[{scene_camera}]",
     "mov eax, {set_near}",
     "call eax",
@@ -420,6 +455,61 @@ global_asm!(
     "add esp, 24",
     "73:",
     "ret",
+    // The game tilts the player on a slope, in the water and with a jetpack, but
+    // only when it is about to draw it: the head would move away from the camera.
+    // It is done here in the same way, and then not again in that frame.
+    "75:",
+    "mov eax, dword ptr ds:[{frame_number}]",
+    "cmp eax, dword ptr ds:[{tilted}]",
+    "je 79f",
+    "mov dword ptr ds:[{tilted}], eax",
+    "mov ecx, dword ptr [edi + {intelligence}]",
+    "mov eax, {get_swim}",
+    "call eax",
+    "mov edx, {tilt_swim}",
+    "test eax, eax",
+    "jne 76f",
+    "mov ecx, dword ptr [edi + {intelligence}]",
+    "mov eax, {get_jetpack}",
+    "call eax",
+    "mov edx, {tilt_jetpack}",
+    "test eax, eax",
+    "je 77f",
+    "76:",
+    "mov ecx, eax",
+    "push edi",
+    "call edx",
+    "jmp 78f",
+    "77:",
+    "mov ecx, dword ptr [edi + {intelligence}]",
+    "mov eax, {get_in_air}",
+    "call eax",
+    "test eax, eax",
+    "jne 78f",
+    "test byte ptr [edi + {ik} + {ik_flags}], {on_slope}",
+    "je 79f",
+    "lea ecx, [edi + {ik}]",
+    "mov eax, {tilt_slope}",
+    "call eax",
+    "78:",
+    "and byte ptr [edi + {ik} + {ik_flags}], ~{on_slope}",
+    "79:",
+    "ret",
+    // Instead of the start of that part of the game, for the pedestrian in ebp.
+    ".globl _game_camera_tilt",
+    "_game_camera_tilt:",
+    "mov ecx, dword ptr [ebp + {intelligence}]",
+    "mov edx, {tilt}",
+    "cmp ebp, dword ptr ds:[{player}]",
+    "jne 74f",
+    "mov eax, dword ptr ds:[{frame_number}]",
+    "cmp eax, dword ptr ds:[{tilted}]",
+    "jne 74f",
+    // What it jumps over.
+    "push edi",
+    "mov edx, {already_tilted}",
+    "74:",
+    "jmp edx",
     // Gets the game ready for the camera that eax tells, which it keeps.
     "54:",
     "test eax, eax",
@@ -691,13 +781,112 @@ global_asm!(
     "jne 20f",
     "call 2b",
     "test eax, eax",
-    "jne 9f",
+    "je 20f",
+    "mov ecx, ebp",
+    "mov edx, {head}",
+    "call 90f",
     "20:",
     "mov eax, {keep_head}",
     "jmp eax",
     "9:",
     "mov eax, {hide_head}",
     "jmp eax",
+    // Instead of the start of the function that calculates the bones of an
+    // entity, in ecx. SA-MP calls it to place what the player wears, after the
+    // game has hidden the head: then it has to be hidden again. Not when it is
+    // the game who calls, as it uses them for its animations.
+    ".globl _game_camera_bones",
+    "_game_camera_bones:",
+    "cmp dword ptr [esp], {end_of_game}",
+    "jb 95f",
+    "cmp ecx, dword ptr ds:[{player}]",
+    "jne 95f",
+    "push ecx",
+    "call 2b",
+    "pop ecx",
+    "test eax, eax",
+    "je 95f",
+    "push ecx",
+    "call 95f",
+    "pop ecx",
+    "mov edx, {neck}",
+    "jmp 90f",
+    "95:",
+    "push esi",
+    "mov esi, ecx",
+    "mov eax, dword ptr [esi + {clump}]",
+    "mov edx, {update_bones} + 6",
+    "jmp edx",
+    // Hides what is on the bones from the one in edx to the last one of the head,
+    // of the pedestrian in ecx: without size, and inside of the chest. Some skins
+    // have hair that is also on the chest, and with the head in its place, pieces
+    // of it would be seen.
+    "90:",
+    "push ebx",
+    "push esi",
+    "push edi",
+    "push ebp",
+    "mov esi, edx",
+    "mov eax, dword ptr [ecx + {clump}]",
+    "test eax, eax",
+    "je 93f",
+    "push eax",
+    "mov eax, {get_skeleton}",
+    "call eax",
+    "pop ecx",
+    "test eax, eax",
+    "je 93f",
+    "mov ebx, eax",
+    "push {chest}",
+    "call 94f",
+    "test eax, eax",
+    "js 93f",
+    "mov ebp, edi",
+    "91:",
+    "push esi",
+    "call 94f",
+    "test eax, eax",
+    "js 92f",
+    "xor eax, eax",
+    "mov dword ptr [edi], eax",
+    "mov dword ptr [edi + 4], eax",
+    "mov dword ptr [edi + 8], eax",
+    "mov dword ptr [edi + 0x10], eax",
+    "mov dword ptr [edi + 0x14], eax",
+    "mov dword ptr [edi + 0x18], eax",
+    "mov dword ptr [edi + 0x20], eax",
+    "mov dword ptr [edi + 0x24], eax",
+    "mov dword ptr [edi + 0x28], eax",
+    // It is not a normal one any more.
+    "and dword ptr [edi + 0xc], 0xfffdfffc",
+    "mov eax, dword ptr [ebp + {position}]",
+    "mov dword ptr [edi + {position}], eax",
+    "mov eax, dword ptr [ebp + {position} + 4]",
+    "mov dword ptr [edi + {position} + 4], eax",
+    "mov eax, dword ptr [ebp + {position} + 8]",
+    "mov dword ptr [edi + {position} + 8], eax",
+    "92:",
+    "inc esi",
+    "cmp esi, {jaw}",
+    "jbe 91b",
+    "93:",
+    "pop ebp",
+    "pop edi",
+    "pop esi",
+    "pop ebx",
+    "ret",
+    // The matrix of a bone of the skeleton in ebx, in edi, and its index in eax,
+    // which is negative if there is not one.
+    "94:",
+    "push dword ptr [esp + 4]",
+    "push ebx",
+    "mov eax, {bone_index}",
+    "call eax",
+    "add esp, 8",
+    "mov edi, eax",
+    "shl edi, 6",
+    "add edi, dword ptr [ebx + {bone_matrices}]",
+    "ret 4",
     // Instead of the call that sets the field of view, which is its argument.
     // Only in the cameras that follow the player: not with a sniper rifle, nor
     // in the ones that the server places.
@@ -901,19 +1090,44 @@ global_asm!(
     pitch_limit = const 0x3f99999a, // 1.2
     moving = const 0x3c23d70a, // 0.01: 18 km/h, squared
     return_speed = const 0xbdcccccdu32, // -0.1
+    // Bones. The ones between the head and the jaw are the eyebrows.
+    chest = const 3,
+    neck = const 4,
     head = const 5,
+    jaw = const 8,
+    clump = const 0x18,
+    bone_matrices = const 0x8,
     // Functions.
     place_camera = const 0x526fc0,
     update_matrix = const 0x446f90,
     update_frame = const 0x532b00,
     update_bones = const 0x532b20,
     bone_position = const 0x5e4280,
+    // What tilts a pedestrian, in CPed::PreRenderAfterTest.
+    frame_number = const 0xb7cb4c,
+    tilted = const TILTED,
+    intelligence = const 0x47c,
+    get_swim = const 0x601070,
+    get_jetpack = const 0x601110,
+    get_in_air = const 0x601150,
+    tilt_swim = const 0x68a8e0, // CTaskSimpleSwim::ApplyRollAndPitch
+    tilt_jetpack = const 0x67b720, // CTaskSimpleJetPack::ApplyRollAndPitch
+    tilt_slope = const 0x5fe0e0, // CPedIK::PitchForSlope
+    ik = const 0x50c,
+    ik_flags = const 0x1c,
+    on_slope = const 8,
+    tilt = const 0x5e65ae,
+    already_tilted = const 0x5e6658,
+    get_skeleton = const 0x734a40, // GetAnimHierarchyFromSkinClump
+    bone_index = const 0x7c51a0, // RpHAnimIDGetIndex
     hide_head = const 0x5e6e06,
     keep_head = const 0x5e6eaf,
     set_fov = const 0x6ff410,
     set_near = const 0x7ee1d0,
     scene_camera = const 0xc1703c,
     near = const 0x3dcccccd, // 0.1
+    near_step = const 0xbab78034u32, // -0.0014, for each degree
+    eyes_step = const 0x3ba3d70a, // 0.005
     eyes = const EYES,
     fov_scale = const FOV_SCALE,
     fov_number = const FOV,
@@ -925,6 +1139,7 @@ global_asm!(
     command = const COMMAND,
     command_added = const COMMAND_ADDED,
     fov_max = const FOV_MAX,
+    end_of_game = const SPACE + 0x1000,
 );
 
 const FIRST_PERSON: u8 = 4;
@@ -935,8 +1150,10 @@ const FARTHEST: u8 = 3;
 extern "C" {
     static game_camera_start: u8;
     static game_camera_place: u8;
+    static game_camera_tilt: u8;
     static game_camera_turn: u8;
     static game_camera_head: u8;
+    static game_camera_bones: u8;
     static game_camera_fov: u8;
     static game_camera_command: u8;
     static game_camera_end: u8;
@@ -1044,10 +1261,14 @@ fn patches(options: &Options, commands: Option<Commands>) -> Vec<Patch<'static>>
 
     if options.first_person {
         let place = in_game(&raw const game_camera_place);
+        let tilt = in_game(&raw const game_camera_tilt);
         let turn = in_game(&raw const game_camera_turn);
         let head = in_game(&raw const game_camera_head);
+        let bones = in_game(&raw const game_camera_bones);
+        change(0x532b20, &[0x56, 0x8b, 0xf1, 0x8b, 0x46, 0x18], go(0xe9, 0x532b20, bones, 6));
         change(0x52b90a, &[0xe8, 0xb1, 0xb6, 0xff, 0xff], go(0xe8, 0x52b90a, place, 5));
         change(0x688872, &[0xe8, 0x89, 0x63, 0xf5, 0xff], go(0xe8, 0x688872, turn, 5));
+        change(0x5e65a8, &[0x8b, 0x8d, 0x7c, 0x04, 0x00, 0x00], go(0xe9, 0x5e65a8, tilt, 6));
         change(0x5e6deb, &[0x8b, 0x85, 0x6c, 0x04, 0x00, 0x00], go(0xe9, 0x5e6deb, head, 6));
         // On foot: the last one, and the one before the first.
         change(0x528d99, &[3], vec![FIRST_PERSON]);
@@ -1091,10 +1312,10 @@ mod tests {
         assert!(patches(&NONE, None).is_empty());
         assert_eq!(patches(&Options { skip_cinematic: true, ..NONE }, None).len(), 3);
         assert_eq!(patches(&Options { fov: Some(DEFAULT_FOV), ..NONE }, None).len(), 5);
-        assert_eq!(patches(&Options { first_person: true, ..NONE }, None).len(), 6);
+        assert_eq!(patches(&Options { first_person: true, ..NONE }, None).len(), 8);
         // The code goes once, and before what jumps to it.
         let all = patches(&ALL, None);
-        assert_eq!(all.len(), 13);
+        assert_eq!(all.len(), 15);
         assert_eq!(all.iter().filter(|patch| patch.address == SPACE).count(), 1);
         assert_eq!(all[0].address, SPACE);
     }
@@ -1112,7 +1333,9 @@ mod tests {
         for (address, label) in [
             (0x52b90a, &raw const game_camera_place),
             (0x688872, &raw const game_camera_turn),
+            (0x5e65a8, &raw const game_camera_tilt),
             (0x5e6deb, &raw const game_camera_head),
+            (0x532b20, &raw const game_camera_bones),
             (0x52c976, &raw const game_camera_fov),
         ] {
             let patches = patches(&ALL, None);

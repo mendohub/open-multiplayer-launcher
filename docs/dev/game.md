@@ -1,6 +1,6 @@
 # The code of the game
 
-What the launcher changes in the memory of GTA San Andreas, and how to find out how something in the game works. For `camera.rs`, the patches of `game.rs`, and anything similar.
+What the launcher changes in the memory of GTA San Andreas, and how to find out how something in the game works. For `camera.rs`, `screenshots.rs`, the patches of `game.rs`, and anything similar.
 
 ## The reference: gta-reversed
 
@@ -49,7 +49,9 @@ What each part does:
 |---|---|---|
 | `game_camera_place` | The only call to `CCam::Process` | Moves the camera to the head of the player once the game has placed it. It also gets the game ready to aim (see below), and in a vehicle it turns the camera with the mouse |
 | `game_camera_turn` | `CTaskSimplePlayerOnFoot::ProcessPed` | On foot, the body turns to where the camera looks at. When the player moves or aims, the game changes it |
-| `game_camera_head` | `CPed::PreRenderAfterTest` | Hides the head of the player, only in first person, in the same way in which the game hides a lost one |
+| `game_camera_head` | `CPed::PreRenderAfterTest` | Hides the head of the player, only in first person |
+| `game_camera_bones` | The start of `CEntity::UpdateRpHAnim` | Hides it again when something that is not the game calculates the bones (see below) |
+| `game_camera_tilt` | `CPed::PreRenderAfterTest` | The body of the player is tilted by the slope before the camera is placed, not after (see below) |
 | `game_camera_fov` | The call to `CDraw::SetFOV` in `CCamera::Process` | The field of view, only in the cameras that follow the player |
 
 To aim in first person, `game_camera_place` changes five things that the game does for the third person:
@@ -59,6 +61,14 @@ To aim in first person, `game_camera_place` changes five things that the game do
 - The mouse moves the sight up and down with a fixed sensitivity. It is changed by the one of the user only while the game places the camera, so both axes are the same.
 - When the player stops aiming, the game looks ahead again. In first person the new camera starts where the last one looked at, also after a sniper rifle, and when it starts or stops shooting from a vehicle. The game sets its own angles when a camera starts, so the camera is placed a second time in that frame.
 - The head of a player that crouches can go through a wall. If there is one between the player and its eyes, the eyes stay closer to the body. Without this, it could be used to see through walls in a server.
+
+To hide the head, its bones (also the ones of the jaw and the eyebrows) are left without size, inside of the chest. Not where the head is, which is what the game does with a lost one: some skins have hair that is partly on the head and partly on the chest, and pieces of it would be seen. The state of a lost head (`m_nBodypartToRemove`) is never set: with it, the game also throws blood.
+
+SA-MP draws what a player wears (`SetPlayerAttachedObject`) by itself, and calculates the bones again just before, so the head would be back in its place. `game_camera_bones` hides it then too, with the neck, and what is on them is drawn without size. It looks at who calls: the game needs the real bones for its animations. What is attached to other bones is still seen. Hair that is almost only on the chest, like the one of the skin 201, is too.
+
+The game tilts the body on a slope, in the water and with the jetpack when it is about to draw it, after the camera was placed. So the camera was in front of the body going up, and inside of it going down. Now the camera does it first, with the same functions, and `game_camera_tilt` skips it in that frame so it is not done twice.
+
+With a field of view under 90 the body looks closer, so on foot the eyes go up a little, up to 0.1 m with 70 or less. Over 90, the camera starts to draw closer, so the edges of the body are not cut.
 
 In a vehicle, the camera of the bonnet already turns with it, but cannot be moved. The code adds two angles to it, with the same sensitivity and inverted axis as on foot (`CCamera::m_fMouseAccelHorzntl` and `NewMouseControllerState`). For who drives, they go back to the front 1.5 seconds after the last movement of the mouse, if the vehicle moves. They are not changed while the mouse is used to drive or to fly.
 
@@ -71,6 +81,21 @@ To shoot from a vehicle as a passenger the game uses another camera (`MODE_AIMWE
 With the option of the field of view, SA-MP also has the command `/fov`, which changes it until the game is closed. `game_camera_fov` adds it to its list of commands once it exists, as SA-MP does with `/pagesize`, so it never gets to the server. `game_camera_command` is what runs. `COMMANDS` has the addresses of each `samp.dll`, and they are only used if both functions start as expected. To find them for another version, look for what uses the text `pagesize`: the function that adds it, the list in `ecx`, and in its own function, the one that writes in the chat. `knows_the_commands_of_samp` checks them.
 
 With another field of view, two more things change: the game calculates the distance at which it stops drawing from the original one, and the shots from the one that is seen, so they go where the sight is.
+
+## The screenshots
+
+With F8, SA-MP copies the screen, makes the `.png` and writes in the chat, and the game waits for all of it. It also never releases the picture, so each one takes memory until the game is closed.
+
+`screenshots.rs` replaces the call that makes the `.png` (`D3DXSaveSurfaceToFile`). The code in the game only leaves the picture where the launcher can read it (`Shared`), and wakes it up with an event. The launcher reads it, makes the file, and tells the game that it can release it. What is left is the copy of the screen, which is done by the graphics card. If the launcher is not open, SA-MP does it as always.
+
+With the option of the three screenshots there are two more:
+
+- **Only the chat** (`-chat.png`): SA-MP draws its chat in a transparent picture of its own. It is taken from there and cut to its text. There is none if the chat is hidden.
+- **Without HUD nor chat** (`-clean.png`): from the next frame, at the start of `Render2dStuff` (0x53E230). At that point the world is already drawn, and nothing over it is. That function is only changed with this option.
+
+The message of the chat is written by the same code, with the function of SA-MP, and the one of SA-MP is skipped. It continues in the next line, after a space or a folder, if it does not fit: that depends on the width of the game, the size of the letter and if the time is shown. The path starts in the folder of documents, because the whole one has the name of the user, and players publish these pictures.
+
+The code goes in the empty end of the code of `samp.dll`. The version with the least has 848 bytes, and almost all of them are used: `the_code_fits_and_knows_its_data` checks it. For another version of SA-MP, add it to `VERSIONS`: look for what uses the text `Screenshot Taken`, and the call before it with the numbers 3 and 0 is the one.
 
 ## Trying it
 

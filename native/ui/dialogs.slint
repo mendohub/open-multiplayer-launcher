@@ -1031,6 +1031,7 @@ export component SettingsWindow inherits Modal {
     in property <bool> skip-cinematic;
     // 0 if it is off.
     in property <int> field-of-view;
+    in property <bool> extra-shots;
     in property <bool> discord;
     in property <bool> auto-update;
     in property <bool> auto-mods;
@@ -1051,6 +1052,7 @@ export component SettingsWindow inherits Modal {
     callback toggle-skip-cinematic;
     callback toggle-field-of-view;
     callback field-of-view-changed(int);
+    callback toggle-extra-shots;
     callback toggle-discord;
     callback toggle-auto-update;
     callback toggle-auto-mods;
@@ -1316,6 +1318,19 @@ export component SettingsWindow inherits Modal {
                                     clicked => { root.toggle-field-of-view(); }
                                 }
                             }
+                        }
+                    }
+                }
+
+                Card {
+                    SettingTitle {
+                        icon: @image-url("icons/gallery.svg");
+                        name: App.texts.extra-shots;
+                        hint: App.texts.extra-shots-hint;
+
+                        Switch {
+                            checked: root.extra-shots;
+                            clicked => { root.toggle-extra-shots(); }
                         }
                     }
                 }

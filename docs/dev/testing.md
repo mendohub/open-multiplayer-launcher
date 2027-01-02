@@ -47,6 +47,8 @@ They use the internet or this computer. Run the one of what was changed: `cargo 
 | `checks_real_games` | `game.rs` | `GTA_EXES`: game folders separated by `;`. With `GTA_WRONG`, the ones that must be refused |
 | `knows_the_code_of_the_game` | `camera.rs` | `GTA_SA_EXE`: an unpacked 1.0 US `gta_sa.exe` |
 | `knows_the_commands_of_samp` | `camera.rs` | `SAMP_DLLS`: a folder with a folder for each version, each with its `samp.dll`, as `omp-launcher-files/samp` |
+| `fits_in_every_client` | `client_texts.rs` | `SAMP_DLLS`, as above, and `OMP_CLIENT`: the original `omp-client.dll` |
+| `knows_every_samp` | `screenshots.rs` | `SAMP_DLLS`, as above |
 | `opens_the_game_with_the_cameras` | `camera.rs` | `GTA_SA_EXE`, of a copy of the game. It opens it. See [game.md](./game.md#trying-it) |
 | `finds_real_events` | `crash.rs` | `FAILED_PROGRAM`: name of a program that failed in this computer |
 

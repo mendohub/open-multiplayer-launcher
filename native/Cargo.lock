@@ -3172,6 +3172,7 @@ dependencies = [
  "encoding_rs",
  "log",
  "md5",
+ "png",
  "rars",
  "rfd",
  "rustls",

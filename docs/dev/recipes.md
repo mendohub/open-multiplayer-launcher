@@ -191,8 +191,9 @@ The files come from `samp_clients.7z` of open.mp: only what is inside can be ins
 
 1. The address and the MD5 in `src/files.rs`.
 2. `src/omp_client.rs` has changes for **one exact build**, by position in the file. With another, every `offset` and `original` has to be found again with a disassembler, and then `PATCHED_BUILD_MD5` updated.
-3. Without that, the new file is used without changes: the launcher works, but what those patches do is lost.
-4. Try it in a real game: the pause menu, the loading screen, and that F9 does nothing.
+3. `cargo test -- --ignored fits_in_every_client` tells if its messages are still the ones of `src/client_texts.rs`.
+4. Without that, the new file is used without changes: the launcher works, but what those patches do is lost.
+5. Try it in a real game: the pause menu, the loading screen, and that F9 does nothing.
 
 ## Add a language
 

@@ -72,7 +72,8 @@ Also:
 - **Links** `samp://` and `omp://`, if you enable them in "Settings" > "Advanced".
 - **Imports** the settings and favorites of the original launcher, and the nickname and folder of SA-MP, the first time you open it.
 - **15 themes** in "Settings" > "Themes": colors, minimal and retro. They also change the buttons and the lists, and "Classic SA-MP" has everything where the original client had it.
-- **Three languages:** English, Spanish and Portuguese.
+- **Three languages:** English, Spanish and Portuguese, also in the messages that SA-MP writes in the chat.
+- **Screenshots without a pause:** with F8 the game no longer freezes while the picture is saved.
 
 ## Performance
 
@@ -250,7 +251,7 @@ To install one that is not in the catalog, press **Install your own** and choose
 
 ### Your way
 
-Add a first person view to the V key, on foot and in vehicles, skip the cinematic camera, and choose the field of view (from 20 to 120), which you can also change while you play with `/fov`. You can also skip the loading screen of the game, show on Discord which server you are playing on, or let the launcher and the mods update on their own. You choose what to turn on.
+Add a first person view to the V key, on foot and in vehicles, skip the cinematic camera, and choose the field of view (from 20 to 120), which you can also change while you play with `/fov`. Each F8 screenshot can save three: the full one, one with only the chat and a transparent background, and one without HUD or chat. You can also skip the loading screen of the game, show on Discord which server you are playing on, or let the launcher and the mods update on their own. You choose what to turn on.
 
 <div align="center">
 <img src="./docs/images/en/settings.png" alt="Settings, Features section" width="850">
@@ -299,9 +300,9 @@ It looks for a new version of the launcher when it opens, and of the mods when y
 <summary><b>Does it modify the game?</b></summary>
 <br>
 
-Only when you install SA-MP or a mod. The options to skip the loading screen and for the cameras work in memory while the game starts, without changing any file.
+Only when you install SA-MP or a mod. The options to skip the loading screen and for the cameras, the screenshots and the translated messages work in memory while the game starts, without changing any file.
 
-The launcher adjusts a copy of `omp-client.dll` on your computer before loading it: it has no in-game launcher (F9) and does not add its settings to the pause menu, because they are in Settings > Features, and its loading screen, which could be left black, is fixed. The details are in `native/src/omp_client.rs`.
+The launcher adjusts a copy of `omp-client.dll` on your computer before loading it: it has no in-game launcher (F9) and does not add its settings to the pause menu, because they are in Settings > Features, its loading screen, which could be left black, is fixed, and its messages are in your language. The details are in `native/src/omp_client.rs`.
 
 </details>
 
