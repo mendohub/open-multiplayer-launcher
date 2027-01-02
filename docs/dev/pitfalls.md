@@ -18,6 +18,8 @@ What already went wrong, and what was already decided. Read the part of what you
 | The launcher closes with a strange file | A panic. In the release build there is no way to recover (`panic = "abort"`) | No `unwrap` with data from outside |
 | `rg` does not find a name | It has hyphens in Slint and underscores in Rust | Search for both |
 | A change in the game works only some of the times | It was made with the game already running, at the same time as the mods make theirs | Make it in `game::prepare` |
+| The game starts black with the loading screen skipped | It was paused by its main menu, which opened before SA-MP started the game | `WAIT_FOR_SAMP`. See [game.md](./game.md#the-loading-screen) |
+| A change in the game closes it for some people | Another mod changes the same place, or the version is another | Original bytes in every `Patch`, all or nothing with `inject::apply_all`, and ask for the report of CrashInfo |
 | The same file is replaced by two mods | They share it | `packages.rs` already counts who uses each file. Do not delete by hand |
 
 ## Security
@@ -57,6 +59,10 @@ Everything from outside is untrusted: the lists, the answers of servers, links, 
 | `.7z` and `.rar` become a `.zip` | So there is a single way to install, already tested |
 | ModernCore comes from its author | The owner does not want to host nor change it. Here there is only its card |
 | The version of SA-MP is found by MD5 | The name and the date of a file tell nothing |
+| ModernCore is not copied nor changed, and the launcher has no DirectX 11 of its own | It had one, and the owner preferred the original, with all the credit for its author |
+| The pause menu is on by default, and the rest of what changes the game is off | The owner asked for the first. The rest changes how the game feels, so each one decides |
+| The screenshots are saved by the launcher, not by the game | The game was frozen while SA-MP made the `.png` |
+| The themes are only colors and a `Look` | So a new one is a few lines, and everything follows it |
 | There is no launcher over the game (F9) | The owner had it removed |
 | There is no warning about servers that use the security hole of SA-MP | The owner left it for later |
 

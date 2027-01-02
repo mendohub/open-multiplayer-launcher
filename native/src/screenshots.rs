@@ -11,7 +11,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::Child;
-use std::sync::Mutex;
+use std::sync::{mpsc, Condvar, Mutex};
 
 use log::{info, warn};
 use windows_sys::Win32::Foundation::{
@@ -701,20 +701,50 @@ fn share(from: HANDLE, handle: HANDLE, to: HANDLE, access: u32) -> Result<HANDLE
     Ok(copy)
 }
 
-/// Taken while there is something to save.
-static SAVING: Mutex<()> = Mutex::new(());
+/// How many screenshots are being saved.
+static SAVING: Mutex<usize> = Mutex::new(0);
+static SAVED: Condvar = Condvar::new();
+
+/// Counts as one of them while it exists.
+struct Saving;
+
+impl Saving {
+    fn new() -> Self {
+        *SAVING.lock().unwrap_or_else(|error| error.into_inner()) += 1;
+        Self
+    }
+}
+
+impl Drop for Saving {
+    fn drop(&mut self) {
+        *SAVING.lock().unwrap_or_else(|error| error.into_inner()) -= 1;
+        SAVED.notify_all();
+    }
+}
 
 /// Waits for the screenshots that are being saved. Before the launcher closes.
 pub fn finish() {
-    drop(SAVING.lock());
+    let saving = SAVING.lock().unwrap_or_else(|error| error.into_inner());
+    drop(SAVED.wait_while(saving, |count| *count > 0));
 }
 
 /// Saves what the game leaves, until it closes.
 fn watch(game: &OwnedHandle, event: &OwnedHandle, shared: usize) {
+    // The files are made here, as soon as the game leaves each picture: SA-MP
+    // gives the next one the first name that does not exist. Writing them takes
+    // longer. If there are too many, this waits, and then SA-MP saves the rest.
+    let (sender, receiver) = mpsc::sync_channel::<(Shot, File, Saving)>(SLOT_COUNT);
+    std::thread::spawn(move || {
+        for (shot, file, _saving) in receiver {
+            if let Err(error) = shot.save(file) {
+                warn!("Could not save a screenshot: {error}");
+            }
+        }
+    });
     let handles = [event.as_raw_handle() as HANDLE, game.as_raw_handle() as HANDLE];
     // SAFETY: both are open until this function ends.
     while unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) } == WAIT_OBJECT_0 {
-        let _saving = SAVING.lock();
+        let _taking = Saving::new();
         // All of them are read first, in case the game closes.
         let mut shots = Vec::new();
         for index in 0..SLOT_COUNT {
@@ -727,9 +757,7 @@ fn watch(game: &OwnedHandle, event: &OwnedHandle, shared: usize) {
             }
         }
         for (shot, file) in shots {
-            if let Err(error) = shot.save(file) {
-                warn!("Could not save a screenshot: {error}");
-            }
+            let _ = sender.send((shot, file, Saving::new()));
         }
     }
 }
@@ -913,6 +941,16 @@ mod tests {
         assert_eq!(name(b"a.png\0", CLEAN).unwrap(), b"a-clean.png\0");
         assert!(name(b"a.exe\0", FULL).is_none() && name(b"a.png", FULL).is_none());
         assert!(name(b"a.png\0", 3).is_none());
+    }
+
+    #[test]
+    fn waits_for_what_is_being_saved() {
+        let saving = Saving::new();
+        let waiting = std::thread::spawn(finish);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!waiting.is_finished());
+        drop(saving);
+        waiting.join().unwrap();
     }
 
     #[test]

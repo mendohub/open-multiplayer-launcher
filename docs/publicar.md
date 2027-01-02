@@ -13,14 +13,17 @@ En ambos casos se ignoran los borradores (*draft*) y los marcados como *pre-rele
 
 ## Una versión del launcher
 
-1. Sube el número de `version` en `native/Cargo.toml`, por ejemplo a `0.2.0`, y ejecuta `cargo check` una vez en `native/`, para que `Cargo.lock` tenga el mismo.
+1. Sube el número de `version` en `native/Cargo.toml`, por ejemplo a `0.4.0`, y ejecuta `cargo check` una vez en `native/`, para que `Cargo.lock` tenga el mismo.
 2. Ejecuta `build.bat` y después `build_installer.bat`. Los dos usan el mismo ejecutable, sin la carpeta de tu usuario dentro.
 3. Prueba los dos antes de publicarlos: `cargo test`, abrir el portable en una carpeta vacía, entrar al juego, e instalar, actualizar y desinstalar el `.msi`.
-4. En GitHub, crea un release con la etiqueta `v0.2.0`: el mismo número, con una `v` delante.
-5. Adjunta `portable/omp-launcher.exe`, sin cambiarle el nombre, y `dist/omp-launcher-0.2.0.msi`. El launcher se actualiza solo con el primero, también si se instaló con el `.msi`.
-6. Escribe las novedades en la descripción: se ven en la ventana de la actualización.
+4. En GitHub, crea un release con la etiqueta `v0.4.0`: el mismo número, con una `v` delante.
+5. Adjunta `portable/omp-launcher.exe`, sin cambiarle el nombre, y `dist/omp-launcher-0.4.0.msi`. El launcher se actualiza solo con el primero, también si se instaló con el `.msi`.
+6. Escribe las novedades en la descripción, en español y empezando por `## Changelog 0.4.0`. Se ven en la ventana de la actualización, que solo entiende títulos, listas y negritas: sin tablas, enlaces con texto ni HTML, y solo los primeros 3000 caracteres.
+7. Anota la versión en [dev/status.md](./dev/status.md#versions), y revisa si los números y las imágenes de los dos README siguen siendo ciertos.
 
-Se ofrece a quien tenga un número menor. Si olvidas el paso 1, quien ya tenga ese mismo archivo no volverá a recibirlo.
+Es más seguro hacerlo como borrador, comprobar que están los dos archivos y publicarlo entonces: un release publicado sin el `.exe` no sirve para actualizar.
+
+Se ofrece a quien tenga un número menor. Algunas personas tienen una 0.2.0 que se retiró, así que nunca uses un número menor que 0.3.0. Si olvidas el paso 1, quien ya tenga ese mismo archivo no volverá a recibirlo.
 
 ## Un mod
 
@@ -94,6 +97,16 @@ El `.zip` puede salir de los releases del autor en vez de este repositorio. Así
 
 - **Actualizar:** crea otro release con la versión nueva. De cada mod se muestra el publicado más tarde.
 - **Retirar:** borra todos sus releases. Quien lo tenga instalado lo podrá desinstalar.
+
+### Essentials Pack
+
+Lleva dentro otros mods del catálogo, y mientras está instalado el launcher no deja instalarlos aparte. Por eso tiene que ir siempre al día: al publicar un mod que incluye, la tarea `.github/workflows/packs.yml` del repositorio de mods publica sola otra versión del pack (`essentials-pack-VERSIÓN-N`). Después de publicar un mod, comprueba que esa tarea terminó bien.
+
+CrashInfo, RepairGTA, RunDLL32 Fix y NoDEP también van dentro y no están en el catálogo: esos se actualizan a mano. Widescreen Fix y Windowed Mode se dejaron fuera a propósito.
+
+### Categorías y orden
+
+`categories.json`, en la raíz del repositorio de mods, dice en qué categoría va cada uno. En cada una salen primero los packs y después los mods subidos más tarde, contando su primer release.
 
 ## Qué hace el launcher en la carpeta del juego
 

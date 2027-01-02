@@ -25,6 +25,20 @@ const COMPATIBILITY_VARIABLE: &str = "__COMPAT_LAYER";
 const MODEL_CACHE_VALUE: &str = "model_cache";
 const MAX_MODEL_CACHE_LEN: usize = 240;
 
+/// Waits, for a second at most, while the game still has to open its main menu.
+/// That is the last thing that SA-MP changes when it starts the game.
+#[rustfmt::skip]
+const WAIT_FOR_SAMP: [u8; 31] = [
+    0xbe, 0xc8, 0x00, 0x00, 0x00,             // mov esi, 200
+    0x80, 0x3d, 0x7b, 0x67, 0xba, 0x00, 0x00, // again: cmp byte [0xba677b], 0
+    0x0f, 0x84, 0x80, 0x00, 0x00, 0x00,       // je 0x590aaf, the end of the function
+    0x6a, 0x05,                               // push 5
+    0xff, 0x15, 0xc4, 0x80, 0x85, 0x00,       // call [Sleep]
+    0x4e,                                     // dec esi
+    0x75, 0xe8,                               // jne again
+    0xeb, 0x73,                               // jmp 0x590aaf
+];
+
 /// Takes out of the loading screen of the game what draws it and waits for it.
 /// Each change works on its own. What ends the screen has to stay: the game
 /// waits for that, and SA-MP does not start without a frame drawn there.
@@ -43,11 +57,17 @@ const NO_LOADING_SCREEN: [Patch; 6] = [
         original: &[0xe8, 0x7d, 0xf5, 0xff, 0xff],
         replacement: Cow::Borrowed(&[0xeb, 0x20]),
     },
-    // and without the 50 of its fade out (jumps to 0x590aaf).
+    // and, instead of the 50 of its fade out, only until SA-MP starts the game.
+    // Without that time the main menu of the game can open first. SA-MP closes
+    // it, but not its pause: the game would be left black, and paused.
     Patch {
         address: 0x590a1d,
-        original: &[0xbe, 0x32, 0x00, 0x00, 0x00],
-        replacement: Cow::Borrowed(&[0xe9, 0x8d, 0x00, 0x00, 0x00]),
+        original: &[
+            0xbe, 0x32, 0x00, 0x00, 0x00, 0x85, 0xf6, 0x89, 0x74, 0x24, 0x04, 0xdb, 0x44, 0x24,
+            0x04, 0x7d, 0x06, 0xd8, 0x05, 0x54, 0x8c, 0x85, 0x00, 0xd8, 0x0d, 0x80, 0x8c, 0x85,
+            0x00, 0xe8, 0x01,
+        ],
+        replacement: Cow::Borrowed(&WAIT_FOR_SAMP),
     },
     // The one that draws it each time the bar moves returns right away too.
     Patch {
@@ -391,6 +411,22 @@ mod tests {
         data.extend((0..0x456000).map(code));
         data[CODE + 0x347483 - 0x1000] = version;
         data
+    }
+
+    /// A wrong number there would send the game to the middle of an instruction.
+    #[test]
+    fn waits_for_samp_and_goes_on() {
+        const START: usize = 0x590a1d;
+        const END: usize = 0x590aaf;
+        let code = &WAIT_FOR_SAMP;
+        let far = i32::from_le_bytes(code[14..18].try_into().unwrap());
+        assert_eq!(START + 18 + far as usize, END);
+        assert_eq!(START + 31 + code[30] as usize, END);
+        assert_eq!((29 + code[28] as i8 as isize) as usize, 5);
+
+        for patch in &NO_LOADING_SCREEN {
+            assert!(patch.replacement.len() <= patch.original.len());
+        }
     }
 
     #[test]

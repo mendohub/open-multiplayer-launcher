@@ -86,7 +86,7 @@ With another field of view, two more things change: the game calculates the dist
 
 With F8, SA-MP copies the screen, makes the `.png` and writes in the chat, and the game waits for all of it. It also never releases the picture, so each one takes memory until the game is closed.
 
-`screenshots.rs` replaces the call that makes the `.png` (`D3DXSaveSurfaceToFile`). The code in the game only leaves the picture where the launcher can read it (`Shared`), and wakes it up with an event. The launcher reads it, makes the file, and tells the game that it can release it. What is left is the copy of the screen, which is done by the graphics card. If the launcher is not open, SA-MP does it as always.
+`screenshots.rs` replaces the call that makes the `.png` (`D3DXSaveSurfaceToFile`). The code in the game only leaves the picture where the launcher can read it (`Shared`), and wakes it up with an event. The launcher reads it, makes the file, and tells the game that it can release it. What is left is the copy of the screen, which is done by the graphics card. The file is made at once and written later, in another thread: SA-MP gives each picture the first name that does not exist, so without its file two quick ones would have the same name. If the launcher is not open, SA-MP does it as always.
 
 With the option of the three screenshots there are two more:
 
@@ -96,6 +96,14 @@ With the option of the three screenshots there are two more:
 The message of the chat is written by the same code, with the function of SA-MP, and the one of SA-MP is skipped. It continues in the next line, after a space or a folder, if it does not fit: that depends on the width of the game, the size of the letter and if the time is shown. The path starts in the folder of documents, because the whole one has the name of the user, and players publish these pictures.
 
 The code goes in the empty end of the code of `samp.dll`. The version with the least has 848 bytes, and almost all of them are used: `the_code_fits_and_knows_its_data` checks it. For another version of SA-MP, add it to `VERSIONS`: look for what uses the text `Screenshot Taken`, and the call before it with the numbers 3 and 0 is the one.
+
+## The loading screen
+
+`NO_LOADING_SCREEN`, in `game.rs`, takes out what draws the screen and waits for it, and `omp_client.rs` does the same with the one of the plugin. What ends the screen has to stay.
+
+One wait is needed. The state of the game (0xC8D4C0) goes to 7, its main menu, and a thread of SA-MP that looks at it every few milliseconds puts an 8, which starts the game, and closes the menu. In the original, the screen takes so long there that the menu never opens. Without it, the menu could open first and pause the game: SA-MP closes the menu, but not the pause, and the game was left black and paused. It depended on which of the two was faster. So `WAIT_FOR_SAMP` waits there until the game no longer has to open its menu (0xBA677B), the last thing that SA-MP writes, for a second at most.
+
+To check it, look at 0xB7CB49 (the pause) when the state is 9, in several starts: once is not enough.
 
 ## The pause menu
 

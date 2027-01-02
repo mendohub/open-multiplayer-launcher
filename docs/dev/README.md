@@ -4,6 +4,8 @@ Everything needed to understand and change the launcher. It is written for peopl
 
 **The rules are in [`AGENTS.md`](../../AGENTS.md). Read it first: it wins over anything written here.**
 
+**Continuing the project for the first time? Read [status.md](./status.md) too:** where it is, how its owner works, what has not been tested, and what is open.
+
 ## What this project is
 
 A Windows launcher for SA-MP and open.mp, the multiplayer mods of GTA San Andreas. It is one portable 32-bit `.exe`, written in Rust, with its interface in Slint. It shows the public server list, and starts the game connected to the chosen server. It also manages several copies of the game (profiles), installs SA-MP and mods in them, and finds out why the game failed.
@@ -14,6 +16,7 @@ It is a fork of the open.mp launcher, keeps its name and logos, and is not offic
 
 | I want to... | Read |
 |---|---|
+| Know the state of the project, its versions and what is open | [status.md](./status.md) |
 | Know which file to open for a task | [The table below](#where-is-each-thing) |
 | Make a typical change, step by step | [recipes.md](./recipes.md) |
 | Understand how the parts work together | [architecture.md](./architecture.md) |
@@ -86,6 +89,7 @@ Paths are from `native/`.
 | The icon of the program | `icon.ico`, `build.rs` | `ui/window-icon.png` |
 | The installer (from the root) | `installer/launcher.wxs`, `installer/build.ps1` | `installer/lang/` |
 | What GitHub builds (from the root) | `.github/workflows/build.yml` | |
+| The pictures, the measurements and the chart of the READMEs (from the root) | `docs/tools/launcher.py`, `docs/tools/chart.py` | |
 
 ## Words with a precise meaning here
 

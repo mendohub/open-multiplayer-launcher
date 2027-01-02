@@ -15,6 +15,7 @@ The fork may diverge from the upstream repository. Before applying a rule to a p
 | Page | For |
 |---|---|
 | [docs/dev/README.md](./docs/dev/README.md) | **Start here.** Which file to open for each task |
+| [docs/dev/status.md](./docs/dev/status.md) | State of the project, versions, how the owner works, what is not tested and what is open |
 | [docs/dev/recipes.md](./docs/dev/recipes.md) | Typical changes, step by step |
 | [docs/dev/architecture.md](./docs/dev/architecture.md) | How the parts work together: threads, state, flows |
 | [docs/dev/modules.md](./docs/dev/modules.md) | What each Rust file does, and functions to reuse |

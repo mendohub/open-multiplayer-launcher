@@ -26,6 +26,7 @@ The best model is always something alike that already exists. Each recipe names 
 - [Add a language](#add-a-language)
 - [Add a dependency](#add-a-dependency)
 - [Update Slint](#update-slint)
+- [Change something in the game](#change-something-in-the-game)
 - [Publish a version](#publish-a-version)
 
 ## Change or add a text
@@ -223,8 +224,21 @@ Only if the user asks. The renderer in `vendor/i-slint-renderer-software` has to
 3. Look at the text in the real window, at 100 % and at 150 % of scale: wrong spaces between letters mean that a patch is missing.
 4. `vendor/windows-link` is another crate, with its own patches for Windows 7. Check the executable [in Windows 7](./testing.md#windows-7).
 
+## Change something in the game
+
+Read [game.md](./game.md) first: its rules are not optional. Model: `patches` in `src/camera.rs`.
+
+1. Find the function in gta-reversed, and check its address in a real 1.0 US `gta_sa.exe` with a disassembler.
+2. Check that no `samp.dll`, nor `omp-client.dll`, nor the other modules of the launcher, change the same bytes.
+3. Write each `Patch` with the bytes that it replaces, and its code in `global_asm!`. The free places are in [game.md](./game.md#rules-for-a-change).
+4. Call it from `game::prepare`, behind a setting: [Add an on and off setting](#add-an-on-and-off-setting). Off by default.
+5. A normal test that checks that the code fits in its place, and an ignored one that compares the original bytes with a real file.
+6. Try it in a copy of the game: on foot, in a vehicle, aiming, with SA-MP, and with the mods of the catalog that touch the same thing.
+
 ## Publish a version
 
 Only if the user asks. The steps are in [publicar.md](../publicar.md#una-versión-del-launcher), in Spanish. The short version: raise the number, build both files, test **those same files**, and publish them with the tag `vX.Y.Z`.
 
-The notes are shown almost as they are in the update window: simple headings and lists, without tables, links with text or HTML, and up to 3000 characters.
+Before building, write it in [status.md](./status.md#versions), and look at whether the numbers and the pictures of the READMEs are still true.
+
+The notes are only in Spanish, start with `## Changelog X.Y.Z`, and are shown almost as they are in the update window: simple headings and lists, without tables, links with text or HTML, and up to 3000 characters.

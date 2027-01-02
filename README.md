@@ -4,134 +4,255 @@
 
 # Open Multiplayer Launcher
 
-**Un launcher portable, rápido y liviano, hecho en Rust, para jugar en servidores de SA-MP y open.mp**
+### Abre, elige servidor y juega. Tu PC, para el juego.
+
+Un launcher para **SA-MP y open.mp** que pesa poco, no instala nada y trae lo que siempre hacías a mano:<br>
+mods con un clic, varias copias del juego, reconexión sin cerrar y capturas sin tirones.
+
+[![Descargar para Windows](https://img.shields.io/badge/Descargar%20para%20Windows-omp--launcher.exe-2ea043?style=for-the-badge)](https://github.com/mendohub/open-multiplayer-launcher/releases/latest/download/omp-launcher.exe)
+[![Instalador .msi](https://img.shields.io/badge/Instalador-.msi-897AF1?style=for-the-badge)](https://github.com/mendohub/open-multiplayer-launcher/releases/latest)
 
 **Español** · [English](./README.en.md)
 
+[![Versión](https://img.shields.io/github/v/release/mendohub/open-multiplayer-launcher?style=flat-square&label=versi%C3%B3n&color=897AF1)](https://github.com/mendohub/open-multiplayer-launcher/releases/latest)
 [![Compilación](https://img.shields.io/github/actions/workflow/status/mendohub/open-multiplayer-launcher/build.yml?branch=master&style=flat-square&label=compilaci%C3%B3n)](https://github.com/mendohub/open-multiplayer-launcher/actions/workflows/build.yml)
 ![Windows 7/10/11](https://img.shields.io/badge/Windows-7%2F10%2F11-897AF1?style=flat-square)
-![Rust](https://img.shields.io/badge/hecho%20con-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
-![Portable](https://img.shields.io/badge/portable-15%2C7%20MB-897AF1?style=flat-square)
+![Hecho con Rust](https://img.shields.io/badge/hecho%20con-Rust-897AF1?style=flat-square&logo=rust&logoColor=white)
 [![Licencia](https://img.shields.io/badge/licencia-MPL--2.0%20%2B%20marca-897AF1?style=flat-square)](./LICENSE)
 
-[**Descargar**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest) · [Instalación](#descarga-e-instalación) · [Funciones](#funciones) · [Rendimiento](#rendimiento) · [Mods](#mods) · [Preguntas frecuentes](#preguntas-frecuentes) · [Compilar](#compilar)
-
 <img src="./docs/images/es/servers.png" alt="Lista de servidores, con los jugadores, las reglas y el ping del servidor elegido" width="900">
+
+[Por qué usarlo](#por-qué-te-va-a-gustar) · [Rendimiento](#rendimiento) · [Funciones](#todo-lo-que-puedes-hacer) · [Temas](#temas) · [**Instalación**](#descarga-e-instalación) · [Preguntas](#preguntas-frecuentes) · [Compilar](#compilar)
 
 </div>
 
 > [!IMPORTANT]
 > **Esta es una versión modificada y no una versión oficial de open.mp.** Parte del [launcher de open.mp](https://github.com/openmultiplayer/launcher) y conserva su nombre, sus logos y sus iconos porque su [licencia](./LICENSE) solo permite distribuir versiones modificadas de esa manera. No está afiliada al equipo original ni cuenta con su respaldo.
 
-## Funciones
+<table align="center">
+<tr>
+<td align="center" valign="top" width="20%"><h3>20×</h3>menos memoria que el launcher original</td>
+<td align="center" valign="top" width="20%"><h3>1</h3>archivo de 17,1 MB, sin nada que instalar</td>
+<td align="center" valign="top" width="20%"><h3>14</h3>mods listos para instalar con un clic</td>
+<td align="center" valign="top" width="20%"><h3>15</h3>temas, también con el aspecto clásico de SA-MP</td>
+<td align="center" valign="top" width="20%"><h3>0</h3>telemetría: no envía nada sobre ti</td>
+</tr>
+</table>
+
+## Por qué te va a gustar
 
 <table>
 <tr>
 <td width="33%" valign="top">
-<img src="./docs/images/icons/players.svg" width="28" alt=""><br>
-<b>Todos los servidores</b><br>
-Búsqueda, orden y filtros, socios de open.mp, favoritos, recientes y servidores agregados por dirección.
-</td>
-<td width="33%" valign="top">
 <img src="./docs/images/icons/ping.svg" width="28" alt=""><br>
-<b>Ping en vivo</b><br>
-Gráfico, promedio y variación del servidor elegido, con sus jugadores y sus reglas.
+<b>Más PC para el juego</b><br>
+Gasta unos 8,6 MB de memoria con la lista abierta. Mientras juegas se minimiza y no usa casi nada.
 </td>
 <td width="33%" valign="top">
-<img src="./docs/images/icons/profiles.svg" width="28" alt=""><br>
-<b>Perfiles</b><br>
-Varias copias del juego, cada una con su versión de SA-MP y sus mods. Clónalas con un clic y elige con cuál entrar a cada servidor.
+<img src="./docs/images/icons/features.svg" width="28" alt=""><br>
+<b>Directo al servidor</b><br>
+Crea un acceso directo en el escritorio y entra con doble clic. Recuerda tu nombre, tu perfil y la contraseña de cada servidor.
+</td>
+<td width="33%" valign="top">
+<img src="./docs/images/icons/update.svg" width="28" alt=""><br>
+<b>¿Se cayó? Reconecta</b><br>
+Pulsa ESC y elige <b>Reconectar</b>. Vuelves al servidor sin cerrar el juego ni esperar a que GTA cargue otra vez.
 </td>
 </tr>
 <tr>
 <td valign="top">
 <img src="./docs/images/icons/mods.svg" width="28" alt=""><br>
-<b>Catálogo de mods</b><br>
-Instala, repara, actualiza, desactiva y desinstala con un clic.
+<b>SA-MP y mods con un clic</b><br>
+Nada de copiar archivos a mano. El launcher los instala, los desactiva y los quita, y devuelve los archivos que reemplazaron.
 </td>
 <td valign="top">
-<img src="./docs/images/icons/features.svg" width="28" alt=""><br>
-<b>Un solo archivo</b><br>
-Un ejecutable portable, sin navegador integrado y sin nada que instalar.
+<img src="./docs/images/icons/profiles.svg" width="28" alt=""><br>
+<b>Una copia para cada cosa</b><br>
+Una para roleplay, otra para probar mods, otra con 0.3.DL. Cambia de una a otra con un botón.
 </td>
 <td valign="top">
-<img src="./docs/images/icons/update.svg" width="28" alt=""><br>
-<b>Tú decides</b><br>
-Avisa si hay versiones nuevas, pero no actualiza nada sin preguntar. Sin telemetría.
+<img src="./docs/images/icons/info.svg" width="28" alt=""><br>
+<b>Te dice qué falló</b><br>
+Si el juego se cierra por un error, ves qué archivo lo causó y de qué mod es, en vez de quedarte adivinando.
 </td>
 </tr>
 </table>
 
-Además:
-
-- **Mientras juegas** se minimiza en la barra de tareas, sin usar recursos, y vuelve cuando cierras el juego. Si el juego se queda colgado al cerrarse, finaliza el proceso automáticamente.
-- **Si el juego se cierra por un error**, te dice qué archivo falló y de qué mod es. En "Ajustes" > "Diagnóstico" revisa lo que suele causar problemas y prepara un informe para pedir soporte.
-- **Ajustes de SA-MP** sin escribir comandos: límite de FPS, líneas y tamaño del chat, hora de los mensajes y más.
-- **Capturas y chats** a mano, con un buscador para todos los chats y la opción de borrar uno o todos. Si quieres, guarda el de cada partida.
-- **Tiempo jugado** en cada servidor.
-- **Enlaces** `samp://` y `omp://`, si los activas en "Ajustes" > "Avanzado".
-- **Importa** los ajustes y favoritos del launcher original, y el usuario y la carpeta de SA-MP, la primera vez que lo abres.
-- **15 temas** en "Ajustes" > "Temas": de colores, minimalistas y retro. Cambian también los botones y las listas, y "SA-MP clásico" tiene todo en el lugar donde lo tenía el cliente original.
-- **Tres idiomas:** español, inglés y portugués, también en los mensajes que SA-MP escribe en el chat.
-- **Capturas sin pausa:** con F8 el juego ya no se queda congelado mientras se guarda la imagen.
-
 ## Rendimiento
 
-**Todo el launcher es código nativo en Rust, también la interfaz.** El original ya usa Rust por dentro, pero su interfaz es una página web hecha con React, y para mostrarla abre un navegador, WebView2. Aquí la dibuja [Slint](https://slint.dev) en el mismo proceso, sin navegador ni JavaScript.
+Mientras juegas, cada MB que no usa el launcher queda para GTA. Esto es lo que consume cada uno, medido en el mismo equipo y de la misma forma:
 
-Así quedan más memoria y más procesador libres para el juego:
+<div align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="./docs/images/es/memory-dark.svg">
+<img src="./docs/images/es/memory-light.svg" alt="Memoria usada. Con la lista abierta: launcher original 170 MB, este launcher 8,6 MB. Minimizado: launcher original 152 MB, este launcher 5,8 MB." width="760">
+</picture>
+</div>
 
-| | Launcher original 1.8.0 | Este launcher | Diferencia |
+| | Launcher original 1.8.0 | Este launcher 0.3.0 | Diferencia |
 |---|:---:|:---:|:---:|
-| **Memoria** con la lista abierta | 170 MB | **8,5 MB** | 20 veces menos |
+| **Memoria** con la lista abierta | 170 MB | **8,6 MB** | 20 veces menos |
 | **Memoria** minimizado | 152 MB | **5,8 MB** | 26 veces menos |
-| **Procesador** con la lista abierta | 1,4 % | **0,1 %** | 10 veces menos |
+| **Procesador** con la lista abierta | 1,4 % | **0,4 %** | 3 veces menos |
 | **Procesador** minimizado | 0,5 % | **0 %** | |
 | **Procesos** | 7 | **1** | |
-| **Ejecutable** | 8,9 MB, y usa WebView2 | 15,7 MB, sin nada más | |
+| **Ejecutable** | 8,9 MB, y usa WebView2 | 17,1 MB, sin nada más | |
+
+**¿Por qué tanta diferencia?** La interfaz del original es una página web, y para mostrarla abre un navegador (WebView2). Aquí todo es código nativo en Rust: la ventana la dibuja [Slint](https://slint.dev) en el mismo proceso, sin navegador ni JavaScript.
+
+<details>
+<summary><b>¿Cómo se midió?</b></summary>
+<br>
+
+Con la versión publicada de cada uno, la ventana del mismo tamaño y la lista de servidores cargada. La memoria es la privada, la que no se comparte con otros programas, sumando todos los procesos de cada launcher. El procesador es el promedio sobre el total del equipo. El original se midió el 29 de diciembre de 2026, y este el 2 de enero de 2027. En tu equipo los números pueden variar. Para repetirlo con este launcher está [`docs/tools/launcher.py`](./docs/tools/launcher.py).
+
+</details>
+
+## Todo lo que puedes hacer
+
+### Encuentra tu servidor
+
+Más de 1.500 servidores de SA-MP y open.mp, con búsqueda, orden y filtros. Elige uno y mira **quién está dentro, sus reglas y su ping en vivo** antes de entrar. Guarda tus favoritos, vuelve a los recientes o agrega uno por su dirección. El launcher también cuenta el tiempo que llevas jugado en cada uno.
+
+<table>
+<tr>
+<td width="46%"><img src="./docs/images/es/connect.png" alt="Ventana para conectarse a un servidor, con el perfil y el usuario"></td>
+<td width="54%"><img src="./docs/images/es/samp.png" alt="Ventana para cambiar la versión de SA-MP"></td>
+</tr>
+<tr>
+<td align="center">Elige con qué perfil y qué nombre entrar.<br>La próxima vez lo recuerda</td>
+<td align="center">¿Sin SA-MP, o con otra versión? Instala<br>0.3.7-R1, R3-1, R5 o 0.3.DL desde aquí</td>
+</tr>
+</table>
+
+### Un menú de pausa pensado para SA-MP
+
+El de GTA tiene opciones que en línea no sirven. Este tiene solo las que usas, en tu idioma, y la que siempre faltó: **Reconectar**. Si prefieres el original, lo recuperas con un interruptor.
+
+<div align="center">
+<img src="./docs/images/es/pause.png" alt="Menú de pausa con Continuar, Reconectar, Ver mapa, Opciones y Salir del juego" width="850">
+</div>
+
+### Juega a tu manera
+
+Cada función es un interruptor. Enciende solo lo que quieras:
+
+- **Primera persona** con la tecla V, a pie y en vehículo.
+- **Campo de visión** de 20 a 120. También lo cambias mientras juegas, con `/fov`.
+- **Sin cámara cinematográfica:** la tecla V pasa directo a la vista siguiente.
+- **Sin pantalla de carga**, para entrar antes al servidor.
+- **Mensajes de SA-MP en tu idioma**, en vez de los de siempre en inglés.
+- **Discord:** muestra en qué servidor estás jugando.
+- **Ajustes de SA-MP** sin escribir comandos: límite de FPS, líneas y tamaño del chat, hora de los mensajes y más.
+
+<div align="center">
+<img src="./docs/images/es/settings.png" alt="Ajustes, sección Funciones, con un interruptor para cada una" width="800">
+</div>
+
+### Mods sin complicaciones
+
+**14 mods elegidos y ordenados por categorías**, con su portada, su autor y las versiones de SA-MP compatibles. Instala, actualiza, repara, desactiva o quita cada uno con un clic. Si necesita otro, se instalan los dos. Al quitarlo, vuelven los archivos que había reemplazado.
+
+¿El tuyo no está? Pulsa **Instalar uno tuyo** y elige su `.zip`, `.7z` o `.rar`: el launcher pone cada archivo en su sitio y antes te muestra cuáles va a reemplazar. Nadie ha revisado ese archivo, así que usa solo los que sean de confianza.
+
+<div align="center">
+<img src="./docs/images/es/mods.png" alt="Pestaña Mods, con el catálogo" width="850">
+<br><sub>Los mods se publican en <a href="https://github.com/mendohub/open-multiplayer-launcher-mods">open-multiplayer-launcher-mods</a>. Se usan bajo tu propia responsabilidad.</sub>
+</div>
+
+### Perfiles: una copia del juego para cada cosa
+
+Cada perfil tiene su versión de SA-MP y sus mods. ¿Quieres probar algo sin riesgo? **Clona** uno entero con un clic. El launcher recuerda con cuál entras a cada servidor, y revisa si a Windows le falta DirectX 9 o Visual C++, para instalarlos por ti.
+
+<div align="center">
+<img src="./docs/images/es/profiles.png" alt="Pestaña Perfiles, con tres copias del juego" width="850">
+</div>
+
+### Capturas sin congelarse
+
+Con F8 el juego ya no se detiene mientras guarda la imagen. Y si quieres, **cada captura guarda tres**: la completa, otra sin HUD ni chat, y otra solo con el chat y fondo transparente, lista para editar. Las ves todas en la galería, junto con tus chats, que tienen su propio buscador.
+
+<div align="center">
+<img src="./docs/images/es/gallery.png" alt="Galería con las capturas del juego" width="800">
+</div>
+
+### Cuando algo falla, lo sabes
+
+**Diagnóstico** revisa lo que suele impedir que el juego abra y prepara un informe para pedir ayuda, sin contraseñas ni tu usuario. Y si el juego se queda colgado al cerrarse, el launcher termina el proceso por ti.
+
+<div align="center">
+<img src="./docs/images/es/diagnosis.png" alt="Diagnóstico, con la revisión del juego, SA-MP, los mods y los componentes de Windows" width="800">
+</div>
+
+## Temas
+
+¿Echas de menos el cliente de siempre? **SA-MP clásico** tiene cada cosa donde la tenía el original, y también hay una versión oscura.
+
+<table>
+<tr>
+<td width="50%"><img src="./docs/images/es/theme-classic.png" alt="Tema SA-MP clásico"></td>
+<td width="50%"><img src="./docs/images/es/theme-classic-dark.png" alt="Tema SA-MP oscuro"></td>
+</tr>
+<tr>
+<td align="center"><b>SA-MP clásico</b></td>
+<td align="center"><b>SA-MP oscuro</b></td>
+</tr>
+<tr>
+<td><img src="./docs/images/es/theme-98.png" alt="Tema Retro 98"></td>
+<td><img src="./docs/images/es/theme-olive.png" alt="Tema Oliva"></td>
+</tr>
+<tr>
+<td align="center"><b>Retro 98</b></td>
+<td align="center"><b>Oliva</b></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src="./docs/images/es/theme-terminal.png" alt="Tema Terminal" width="50%"></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Terminal</b></td>
+</tr>
+</table>
+
+**Y hay diez más:** Original (el de las demás imágenes), Negro, Azul, Verde, Naranja, Rosa, open.mp, open.mp claro, Mono y Papel. Se cambian al instante en "Ajustes" > "Temas".
 
 ## Descarga e instalación
 
-Hay dos formas de usar el launcher. Son el mismo programa: elige una.
+**Necesitas** Windows 7 SP1 o posterior (32 o 64 bits) y tu propia copia de GTA San Andreas, con el `gta_sa.exe` de la versión 1.0 US. SA-MP lo puede instalar el launcher.
+
+1. **Descarga** [`omp-launcher.exe`](https://github.com/mendohub/open-multiplayer-launcher/releases/latest/download/omp-launcher.exe) y ponlo en una carpeta solo para él, por ejemplo `C:\Juegos\Launcher`.
+2. **Ábrelo.** Si ya usabas el launcher original, copia sus ajustes y favoritos sin modificarlos.
+3. En **Perfiles**, elige la carpeta de tu GTA San Andreas. Si no tiene SA-MP, usa **Instalar SA-MP**.
+4. **Elige un servidor y juega.**
+
+¿Windows o el antivirus se quejan? Es normal en un programa nuevo sin firma: [aquí está el motivo y qué hacer](#si-windows-o-el-antivirus-lo-bloquean).
+
+### Portable o instalador
+
+Son el mismo programa: elige uno. Descárgalos solo de [**Releases**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest).
 
 | | Portable | Instalador |
 |---|---|---|
 | **Archivo** | `omp-launcher.exe` | `omp-launcher-VERSIÓN.msi` |
 | **Para quién** | Quieres un solo archivo, o no instalar nada | Quieres accesos directos y desinstalarlo desde Windows |
-| **Dónde queda** | En la carpeta que elijas | En `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher` |
+| **Dónde queda** | En la carpeta que elijas, con sus ajustes y descargas al lado | En `%LOCALAPPDATA%\Programs\Open Multiplayer Launcher` |
 | **Permisos de administrador** | No | No |
-
-Los dos están en [**Releases**](https://github.com/mendohub/open-multiplayer-launcher/releases/latest). Descárgalos solo de ahí.
-
-**Necesitas** Windows 7 SP1 o posterior (32 o 64 bits) y tu propia copia de GTA San Andreas, con el `gta_sa.exe` de la versión 1.0 US. SA-MP lo puede instalar el launcher.
+| **Para quitarlo** | Borra la carpeta. Si activaste los enlaces, desactívalos antes en "Ajustes" > "Avanzado" | En "Configuración" > "Aplicaciones" de Windows. Conserva `omp-launcher.json`, con tus ajustes y favoritos |
 
 > En Windows 7 solo está probada la instalación del launcher y de sus componentes (SP1 de 32 bits). Todavía no se ha probado lanzar el juego.
 
-### Portable
-
-1. Crea una carpeta solo para el launcher, por ejemplo `C:\Juegos\Launcher`.
-2. Pon ahí `omp-launcher.exe` y ábrelo. Los ajustes y las descargas se guardan a su lado.
-3. En **Perfiles**, elige la carpeta de tu GTA San Andreas. Si no tiene SA-MP, usa **Instalar SA-MP**.
-4. Elige un servidor y conéctate.
-
-Para moverlo, ciérralo y mueve la carpeta entera. Para quitarlo, desactiva los enlaces en "Ajustes" > "Avanzado", si los activaste, y borra la carpeta. Para empezar de cero sin quitarlo, usa «Borrar todos los datos» en el mismo lugar: tus juegos no se tocan.
-
-### Instalador
-
-1. Abre `omp-launcher-VERSIÓN.msi` y sigue los pasos. Se instala solo para tu usuario.
-2. Abre el launcher desde el escritorio o el menú Inicio.
-3. Sigue los pasos 3 y 4 del portable.
-
-Para quitarlo, ve a "Configuración" > "Aplicaciones" de Windows. Se conserva `omp-launcher.json`, con tus ajustes y favoritos, por si lo vuelves a instalar.
-
-### Recomendaciones para evitar conflictos
+<details>
+<summary><b>Recomendaciones para evitar conflictos</b></summary>
+<br>
 
 - **No uses el portable y el instalador a la vez.** Cada uno tiene sus ajustes y sus favoritos, y si uno está abierto, al abrir el otro aparece el primero.
-- **No pongas el portable** en `Archivos de programa`, en una carpeta sincronizada (OneDrive, Google Drive) ni dentro de la carpeta del juego.
+- **No pongas el portable** en `Archivos de programa`, en una carpeta sincronizada (OneDrive, Google Drive) ni dentro de la carpeta del juego. Para moverlo, ciérralo y mueve la carpeta entera.
 - **Pon el juego fuera de `Archivos de programa`**, por ejemplo en `C:\Juegos`. Así no hacen falta permisos de administrador para jugar ni para instalar mods.
-- **Si ya usas el launcher original de open.mp**, puedes conservarlo. Este copia sus ajustes y favoritos la primera vez, sin modificarlos. Cierra uno antes de abrir el otro. Los enlaces `samp://` los abre el último launcher que los registró.
+- **Si ya usas el launcher original de open.mp**, puedes conservarlo. Cierra uno antes de abrir el otro. Los enlaces `samp://` los abre el último launcher que los registró.
 - **Antes de instalar mods**, haz una copia de la carpeta del juego. Si ya tiene mods puestos a mano, es mejor crear otro perfil con una copia limpia o clonar alguno que ya tengas.
 - **Si el juego no abre**, mira en "Perfiles" > "Componentes" si falta DirectX o Visual C++. El launcher los puede instalar.
+- **Para empezar de cero**, usa «Borrar todos los datos» en "Ajustes" > "Avanzado". Tus juegos no se tocan.
+
+</details>
 
 ### Si Windows o el antivirus lo bloquean
 
@@ -215,49 +336,39 @@ Si activaste **Acceso controlado a carpetas** en Seguridad de Windows, permite `
 
 Con otro antivirus los pasos cambian, pero la idea es la misma: comprobar el SHA-256, restaurar el archivo y excluir solo su carpeta.
 
-## Un vistazo
-
-### Conéctate y elige tu versión de SA-MP
-
-<table>
-<tr>
-<td width="46%"><img src="./docs/images/es/connect.png" alt="Ventana para conectarse a un servidor"></td>
-<td width="54%"><img src="./docs/images/es/samp.png" alt="Ventana para cambiar la versión de SA-MP"></td>
-</tr>
-<tr>
-<td align="center">Los datos del servidor antes de entrar</td>
-<td align="center">0.3.7-R1, R3-1, R5 o 0.3.DL</td>
-</tr>
-</table>
-
-### Perfiles
-
-Ten una copia del juego para cada cosa y cambia de una a otra con un botón. Para probar algo sin riesgo, clona una con todos sus mods. Al conectarte puedes elegir con qué perfil entrar, y el launcher lo recuerda para ese servidor. Para ordenarlas, mantén presionada una y arrástrala; los servidores favoritos se ordenan igual. El launcher también revisa si a Windows le falta algo que necesiten el juego, SA-MP o los mods (DirectX 9, Visual C++ o el controlador gráfico), e instala DirectX y Visual C++.
-
-<div align="center">
-<img src="./docs/images/es/profiles.png" alt="Pestaña Perfiles, con tres copias del juego" width="850">
-</div>
-
-### Mods
-
-Cada mod muestra su portada, su información y las versiones de SA-MP compatibles, y todos están ordenados por categorías. Si necesita otro y no lo tienes, se instalan los dos; si ya lo tienes, en cualquier versión, se queda como está. Al desinstalarlo, vuelven los archivos del juego que había reemplazado. También puedes desactivarlo un tiempo: sus archivos se guardan aparte y vuelven como estaban. Antes del primero, el launcher avisa de los riesgos y pide aceptarlos: los mods se usan bajo tu propia responsabilidad.
-
-Para instalar uno que no está en el catálogo, pulsa **Instalar uno tuyo** y elige su `.zip`, `.7z` o `.rar`. El launcher pone cada archivo en su sitio, muestra cuáles va a reemplazar y qué más necesita el mod, y después lo puedes desactivar o desinstalar como los demás. Nadie ha revisado ese archivo, así que usa solo los que sean de confianza.
-
-<div align="center">
-<img src="./docs/images/es/mods.png" alt="Pestaña Mods, con el catálogo" width="850">
-<br><sub>Los mods se publican en <a href="https://github.com/mendohub/open-multiplayer-launcher-mods">open-multiplayer-launcher-mods</a>.</sub>
-</div>
-
-### A tu manera
-
-Agrega una vista en primera persona a la tecla V, a pie y en vehículo, salta la cámara cinematográfica y elige el campo de visión (de 20 a 120), que también cambias mientras juegas con `/fov`. Cada captura con F8 puede guardar tres: la completa, otra solo con el chat y fondo transparente, y otra sin HUD ni chat. El menú de pausa tiene solo lo que se usa en SA-MP, con una opción para reconectar al servidor sin cerrar el juego, y puedes volver al original. También puedes saltar la pantalla de carga del juego, mostrar en Discord en qué servidor juegas, o dejar que el launcher y los mods se actualicen solos. Tú eliges qué encender.
-
-<div align="center">
-<img src="./docs/images/es/settings.png" alt="Ajustes, sección Funciones" width="850">
-</div>
-
 ## Preguntas frecuentes
+
+<details>
+<summary><b>¿Puedo volver al launcher original?</b></summary>
+<br>
+
+Cuando quieras. Este no lo desinstala ni cambia sus ajustes: solo los copia la primera vez. Puedes tener los dos y usar uno a la vez.
+
+</details>
+
+<details>
+<summary><b>¿Qué tiene el original que este no?</b></summary>
+<br>
+
+Es el oficial, con el respaldo del equipo de open.mp. También está traducido a más de 30 idiomas, mientras que este tiene español, inglés y portugués, y tiene soporte para Wine, donde este no está probado.
+
+</details>
+
+<details>
+<summary><b>¿Me pueden banear por usarlo?</b></summary>
+<br>
+
+Ninguna función da información ni acciones que el servidor no permita. Aun así, cada servidor tiene sus reglas, y algunos no aceptan ciertos mods, la primera persona o un campo de visión distinto. Ante la duda, pregunta a su equipo. Casi todas esas opciones vienen apagadas.
+
+</details>
+
+<details>
+<summary><b>¿Se actualiza solo?</b></summary>
+<br>
+
+Solo si tú quieres. Te avisa cuando hay una versión nueva del launcher o de un mod, y tú decides. Si prefieres no ocuparte, activa las actualizaciones automáticas en "Ajustes" > "Funciones".
+
+</details>
 
 <details>
 <summary><b>¿Qué archivos crea?</b></summary>
@@ -307,6 +418,14 @@ El launcher ajusta en tu computadora una copia de `omp-client.dll` antes de carg
 </details>
 
 <details>
+<summary><b>¿Abre los enlaces <code>samp://</code>?</b></summary>
+<br>
+
+Sí, y los `omp://`, si los activas en "Ajustes" > "Avanzado". Viene apagado para no quitárselos a otro launcher sin preguntarte.
+
+</details>
+
+<details>
 <summary><b>¿Se puede usar desde la línea de comandos?</b></summary>
 <br>
 
@@ -324,16 +443,18 @@ Con todos los datos de un servidor, como en la última línea, el juego arranca 
 
 ## Compilar
 
+El código es abierto: puedes leerlo, compilarlo y proponer cambios.
+
+<details>
+<summary><b>Requisitos, comandos y estructura del proyecto</b></summary>
+<br>
+
 Necesitas:
 
 - Rust, instalado con [`rustup`](https://www.rust-lang.org/tools/install). `native/rust-toolchain.toml` elige la versión y el destino.
 - Microsoft C++ Build Tools, con **Desarrollo para el escritorio con C++** y el SDK de Windows.
 
 Ejecuta [`build.bat`](./build.bat) y el launcher queda en `portable/omp-launcher.exe`. Es de 32 bits (`i686-win7-windows-msvc`), como el juego, porque tiene que cargar SA-MP en él.
-
-<details>
-<summary><b>Comandos y estructura del proyecto</b></summary>
-<br>
 
 Durante el desarrollo, desde `native/`:
 
@@ -352,7 +473,8 @@ Durante el desarrollo, desde `native/`:
 ├── build_installer.bat     # Crea dist/omp-launcher-VERSION.msi
 ├── AGENTS.md               # Reglas para trabajar en el proyecto, también para IA
 ├── docs/                   # Cómo publicar versiones y mods, e imágenes
-│   └── dev/                # Documentación para desarrollar (en inglés)
+│   ├── dev/                # Documentación para desarrollar (en inglés)
+│   └── tools/              # Hace las imágenes, el gráfico y las mediciones de esta página
 ├── installer/              # Definición, textos e imágenes del instalador
 └── native/
     ├── src/                # Lógica del launcher (Rust)
@@ -371,9 +493,14 @@ Para entender el código o cambiar algo, empieza por la [documentación para des
 - El código original es del equipo de [open.mp](https://github.com/openmultiplayer), y su historial está en el [repositorio original](https://github.com/openmultiplayer/launcher).
 - Se distribuye según [`LICENSE`](./LICENSE): MPL-2.0 con condiciones adicionales sobre la marca. No cambies el nombre ni la imagen del launcher sin permiso por escrito de open.mp, y conserva los avisos de derechos de autor, licencia y atribución.
 - La fuente es [Montserrat](https://github.com/JulietaUla/Montserrat), con la [SIL Open Font License](./native/ui/fonts/OFL.txt).
-
-### Hecho con Slint
-
-La interfaz usa [Slint](https://slint.dev) con su licencia gratuita, que pide mostrar esta insignia en una página pública al distribuir el launcher.
+- La interfaz usa [Slint](https://slint.dev) con su licencia gratuita, que pide mostrar esta insignia en una página pública al distribuir el launcher.
 
 <a href="https://slint.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-dark.svg"><img alt="#MadeWithSlint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-light.svg" height="97"></picture></a>
+
+<div align="center">
+
+**¿Listo para jugar?**
+
+[![Descargar para Windows](https://img.shields.io/badge/Descargar%20para%20Windows-omp--launcher.exe-2ea043?style=for-the-badge)](https://github.com/mendohub/open-multiplayer-launcher/releases/latest/download/omp-launcher.exe)
+
+</div>
